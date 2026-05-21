@@ -16,6 +16,8 @@ const STATE = {
   currentPage: "team",
   team: [],            // array of pokemon names
   customMoves: {},     // { pokemonName: [slot0|null, slot1|null, slot2|null, slot3|null] }
+  runProgress: {},     // { gameKey: [trainerId, ...] } — bosses marked cleared in the Run Plan
+  savedTeams: {},      // { slotName: { game, levelCap, team:[...], customMoves:{} } }
 };
 
 // Raw data caches
@@ -132,6 +134,7 @@ async function initApp() {
     DATA.eggMoves.forEach(e => IDX.eggByPokemon[e.pokemon] = e.eggMoves);
 
     loadSavedState();
+    maybeImportSharedTeam(); // honor a #team=… share link before binding controls
     bindControls();
     applyTheme();
     openPage(STATE.currentPage);
@@ -168,6 +171,7 @@ const LS_KEYS = {
   team: "ptc.team", game: "ptc.game", levelCap: "ptc.levelCap",
   page: "ptc.page", customMoves: "ptc.customMoves",
   clockStart: "ptc.clockStart", clockDuration: "ptc.clockDuration",
+  runProgress: "ptc.runProgress", savedTeams: "ptc.savedTeams",
 };
 
 // Live countdown interval handle for the tournament clock (Team page).
@@ -181,6 +185,8 @@ function saveState() {
     localStorage.setItem(LS_KEYS.levelCap, String(STATE.levelCap));
     localStorage.setItem(LS_KEYS.page, STATE.currentPage);
     localStorage.setItem(LS_KEYS.customMoves, JSON.stringify(STATE.customMoves));
+    localStorage.setItem(LS_KEYS.runProgress, JSON.stringify(STATE.runProgress));
+    localStorage.setItem(LS_KEYS.savedTeams, JSON.stringify(STATE.savedTeams));
   } catch (e) { /* localStorage may be unavailable */ }
 }
 
@@ -201,6 +207,10 @@ function loadSavedState() {
     if (pg) STATE.currentPage = pg;
     const cm = JSON.parse(localStorage.getItem(LS_KEYS.customMoves) || "{}");
     if (cm && typeof cm === "object") STATE.customMoves = cm;
+    const rp = JSON.parse(localStorage.getItem(LS_KEYS.runProgress) || "{}");
+    if (rp && typeof rp === "object") STATE.runProgress = rp;
+    const st = JSON.parse(localStorage.getItem(LS_KEYS.savedTeams) || "{}");
+    if (st && typeof st === "object") STATE.savedTeams = st;
   } catch (e) { /* ignore */ }
 }
 
@@ -308,6 +318,7 @@ function openPage(page) {
 
   switch (page) {
     case "team":      return renderTeamPage();
+    case "runplan":   return renderRunPlanPage();
     case "pokedex":   return renderPokedexPage();
     case "maps":      return renderMapsPage();
     case "moves":     return renderMovesPage();
@@ -686,6 +697,8 @@ function renderTeamPage() {
     html += `<h3>Offensive Coverage</h3>` + renderOffenseSummary(teamObjs);
   }
 
+  html += renderSavedTeamsSection();
+
   setContent(html);
 
   $("#addBtn")?.addEventListener("click", () => openPage("pokedex"));
@@ -698,6 +711,7 @@ function renderTeamPage() {
     }
   });
   wireTournamentClock();
+  wireSavedTeams();
   // Wire per-card buttons
   $$(".team-card .remove-btn").forEach(btn => {
     btn.addEventListener("click", (e) => {
@@ -719,6 +733,122 @@ function renderTeamPage() {
       renderTeamPage();
     });
   });
+}
+
+// ============================ SAVED TEAMS & SHARING ============================
+function renderSavedTeamsSection() {
+  const slots = Object.entries(STATE.savedTeams);
+  let html = `<hr class="hr"><h3>Saved teams &amp; sharing</h3>
+    <div class="saved-teams">
+      <div class="saved-save-row">
+        <input type="text" id="saveTeamName" placeholder="Name this build…" autocomplete="off" maxlength="40">
+        <button class="btn btn-primary" id="saveTeamBtn">Save</button>
+      </div>
+      <button class="btn btn-ghost" id="shareTeamBtn" style="width:100%; margin-top:8px;">🔗 Copy share link for current team</button>`;
+  if (slots.length) {
+    html += `<div class="saved-list">`;
+    for (const [name, data] of slots) {
+      const gLabel = STATE.rules.games[data.game]?.label || data.game;
+      const count = (data.team || []).length;
+      html += `<div class="saved-slot">
+        <div class="saved-slot-main">
+          <div class="name">${escapeHtml(name)}</div>
+          <div class="muted tiny">${count} Pokémon · ${escapeHtml(gLabel)} · Lv ${data.levelCap} cap</div>
+        </div>
+        <div class="saved-slot-actions">
+          <button class="btn btn-ghost saved-load" data-slot="${escapeHtml(name)}">Load</button>
+          <button class="btn btn-danger saved-del" data-slot="${escapeHtml(name)}" aria-label="Delete">✕</button>
+        </div>
+      </div>`;
+    }
+    html += `</div>`;
+  } else {
+    html += `<p class="muted tiny" style="margin-top:8px;">No saved builds yet. Save your current team to keep multiple drafts and switch between them.</p>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function wireSavedTeams() {
+  $("#saveTeamBtn")?.addEventListener("click", () => {
+    const name = ($("#saveTeamName")?.value || "").trim();
+    if (!name) return toast("Name the build first", "error");
+    if (!STATE.team.length) return toast("Your team is empty", "error");
+    STATE.savedTeams[name] = {
+      game: STATE.currentGame,
+      levelCap: STATE.levelCap,
+      team: [...STATE.team],
+      customMoves: JSON.parse(JSON.stringify(STATE.customMoves || {})),
+    };
+    saveState();
+    toast(`Saved "${name}"`);
+    renderTeamPage();
+  });
+  $("#shareTeamBtn")?.addEventListener("click", shareCurrentTeam);
+  $$(".saved-load").forEach(b => b.addEventListener("click", () => loadSavedTeam(b.dataset.slot)));
+  $$(".saved-del").forEach(b => b.addEventListener("click", () => {
+    const n = b.dataset.slot;
+    if (confirm(`Delete saved build "${n}"?`)) {
+      delete STATE.savedTeams[n];
+      saveState();
+      renderTeamPage();
+    }
+  }));
+}
+
+function loadSavedTeam(name) {
+  const d = STATE.savedTeams[name];
+  if (!d) return;
+  if (d.game && STATE.rules.games[d.game]) STATE.currentGame = d.game;
+  STATE.levelCap = (d.levelCap === 60 ? 60 : 55);
+  STATE.team = (d.team || []).filter(n => IDX.pokemonByName[n]);
+  STATE.customMoves = (d.customMoves && typeof d.customMoves === "object") ? d.customMoves : {};
+  const gs = document.getElementById("gameSelect"); if (gs) gs.value = STATE.currentGame;
+  const lc = document.getElementById("levelCap"); if (lc) lc.value = String(STATE.levelCap);
+  applyTheme();
+  saveState();
+  toast(`Loaded "${name}"`);
+  renderTeamPage();
+}
+
+// Encode the current team into a shareable URL fragment and copy it.
+function shareCurrentTeam() {
+  if (!STATE.team.length) return toast("Your team is empty", "error");
+  let encoded;
+  try {
+    const payload = { g: STATE.currentGame, lc: STATE.levelCap, t: STATE.team, cm: STATE.customMoves || {} };
+    encoded = btoa(encodeURIComponent(JSON.stringify(payload)));
+  } catch (e) { return toast("Couldn't build a share link", "error"); }
+  const url = location.href.split("#")[0] + "#team=" + encoded;
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(url).then(
+      () => toast("Share link copied to clipboard!"),
+      () => prompt("Copy this share link:", url)
+    );
+  } else {
+    prompt("Copy this share link:", url);
+  }
+}
+
+// On load, detect a #team=… share fragment and offer to import it.
+function maybeImportSharedTeam() {
+  const m = (location.hash || "").match(/team=([^&]+)/);
+  if (!m) return;
+  let payload;
+  try { payload = JSON.parse(decodeURIComponent(atob(m[1]))); }
+  catch (e) { return; }
+  try { history.replaceState(null, "", location.href.split("#")[0]); } catch (e) {}
+  const names = Array.isArray(payload.t) ? payload.t.filter(n => IDX.pokemonByName[n]) : [];
+  if (!names.length) return;
+  const gLabel = STATE.rules.games[payload.g]?.label || payload.g;
+  if (confirm(`Import shared team?\n${names.length} Pokémon for ${gLabel} (Lv ${payload.lc} cap).\nThis replaces your current team.`)) {
+    if (payload.g && STATE.rules.games[payload.g]) STATE.currentGame = payload.g;
+    STATE.levelCap = (payload.lc === 60 ? 60 : 55);
+    STATE.team = names;
+    STATE.customMoves = (payload.cm && typeof payload.cm === "object") ? payload.cm : {};
+    STATE.currentPage = "team";
+    saveState();
+  }
 }
 
 // ============================ TOURNAMENT CLOCK ============================
@@ -824,7 +954,13 @@ function wireTournamentClock() {
       }
     });
   }
-  // Start the live ticking interval if a clock is running
+  startClockTicking();
+}
+
+// Shared interval manager — used by both the Team page and the Run Plan compact clock.
+// Safe to call after any render: it clears any prior interval and starts a new one
+// only if a clock is running and a #clockReadout element is present on the page.
+function startClockTicking() {
   if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
   if (getClockStart() && document.getElementById("clockReadout")) {
     updateClockReadout();
@@ -832,6 +968,167 @@ function wireTournamentClock() {
       if (!updateClockReadout()) { clearInterval(clockTimer); clockTimer = null; }
     }, 1000);
   }
+}
+
+// ============================ RUN PLAN PAGE ============================
+function getRunProgress() {
+  const g = STATE.currentGame;
+  if (!Array.isArray(STATE.runProgress[g])) STATE.runProgress[g] = [];
+  return STATE.runProgress[g];
+}
+
+// Bosses for the current game, ordered Gym Leaders (by order) → Elite Four → Champion.
+function getBossesForGame() {
+  const game = STATE.currentGame;
+  return DATA.trainers
+    .filter(t => t.rosters?.some(r => r.games.includes(game)))
+    .sort((a, b) => {
+      const r = (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9);
+      return r !== 0 ? r : (a.order ?? 99) - (b.order ?? 99);
+    });
+}
+
+function runPaceText() {
+  const start = getClockStart();
+  if (!start) return "";
+  const done = getRunProgress();
+  const bossesDone = getBossesForGame().filter(b => done.includes(b.id)).length;
+  const elapsedMs = Date.now() - start;
+  const eh = Math.floor(elapsedMs / 3600000), em = Math.floor((elapsedMs % 3600000) / 60000);
+  let s = `${eh}h ${String(em).padStart(2, "0")}m elapsed`;
+  if (bossesDone > 0) {
+    const perMs = elapsedMs / bossesDone;
+    const ph = Math.floor(perMs / 3600000), pm = Math.floor((perMs % 3600000) / 60000);
+    s += ` · ~${ph > 0 ? ph + "h " : ""}${pm}m per boss`;
+  }
+  return s;
+}
+
+// In-place refresh of the progress bar / counts / pace (avoids a full re-render
+// so the page doesn't lose scroll position or collapse expanded rosters).
+function updateRunProgressUI() {
+  const done = getRunProgress();
+  const bosses = getBossesForGame();
+  const gyms = bosses.filter(t => t.role === "Gym Leader");
+  const gymsDone = gyms.filter(g => done.includes(g.id)).length;
+  const bossesDone = bosses.filter(b => done.includes(b.id)).length;
+  const pct = gyms.length ? Math.round(gymsDone / gyms.length * 100) : 0;
+  const fill = document.getElementById("runProgressFill");
+  if (fill) fill.style.width = pct + "%";
+  const bc = document.getElementById("runBadgeCount");
+  if (bc) bc.innerHTML = `<strong>${gymsDone}</strong>/${gyms.length} badges`;
+  const bo = document.getElementById("runBossCount");
+  if (bo) bo.textContent = `${bossesDone}/${bosses.length} bosses cleared`;
+  const pace = document.getElementById("runPace");
+  if (pace) pace.textContent = runPaceText();
+}
+
+function renderRunPlanPage() {
+  const game = STATE.currentGame;
+  const label = gameInfo().label;
+  const bosses = getBossesForGame();
+
+  if (!bosses.length) {
+    setContent(`<h2>Run Plan — ${escapeHtml(label)}</h2>
+      <div class="empty"><span class="emoji">🗺️</span><p>No trainer data for this game yet.</p></div>`);
+    return;
+  }
+
+  const gyms = bosses.filter(t => t.role === "Gym Leader");
+  const done = getRunProgress();
+  const gymsDone = gyms.filter(g => done.includes(g.id)).length;
+  const bossesDone = bosses.filter(b => done.includes(b.id)).length;
+  const pct = gyms.length ? Math.round(gymsDone / gyms.length * 100) : 0;
+
+  const clockBlock = getClockStart()
+    ? `<div class="clock-readout" id="clockReadout">—</div>`
+    : `<div class="muted tiny">⏱ Clock not started — start it on the <strong>Team</strong> tab.</div>`;
+
+  let html = `
+    <h2>Run Plan — ${escapeHtml(label)}</h2>
+    <div class="runplan-status">
+      ${clockBlock}
+      <div class="run-progress-head">
+        <span id="runBadgeCount"><strong>${gymsDone}</strong>/${gyms.length} badges</span>
+        <span class="muted tiny" id="runBossCount">${bossesDone}/${bosses.length} bosses cleared</span>
+      </div>
+      <div class="run-progress-bar"><div class="run-progress-fill" id="runProgressFill" style="width:${pct}%;"></div></div>
+      <div class="muted tiny" id="runPace" style="margin-top:6px;">${escapeHtml(runPaceText())}</div>
+      <p class="muted tiny" style="margin-top:8px;">Lvl ${STATE.levelCap} cap · tap the circle to mark a boss cleared; tap the row to see its team. Candies &amp; trades below are in route order to speed up leveling.</p>
+    </div>
+  `;
+
+  // Boss gauntlet checklist
+  html += `<div class="run-bosses">`;
+  let lastRole = null;
+  for (const t of bosses) {
+    if (t.role !== lastRole) {
+      html += `<h3 class="run-section">${escapeHtml(t.role)}${t.role === "Gym Leader" ? "s" : ""}</h3>`;
+      lastRole = t.role;
+    }
+    const roster = t.rosters.find(r => r.games.includes(game));
+    const isDone = done.includes(t.id);
+    const summaryTeam = roster.team.map(p => `${escapeHtml(p.species)} L${p.level}`).join(" · ");
+    const topLevel = Math.max(...roster.team.map(p => p.level));
+    html += `<details class="run-boss${isDone ? " done" : ""}">
+      <summary>
+        <button class="run-check" data-boss="${escapeHtml(t.id)}" aria-label="Toggle cleared">${isDone ? "✓" : ""}</button>
+        <div class="run-boss-main">
+          <div class="name">${escapeHtml(t.name)}${t.specialty ? ` <span class="badge badge-tag">${escapeHtml(t.specialty)}</span>` : ""} <span class="muted tiny">· max Lv ${topLevel}</span></div>
+          <div class="muted tiny">${escapeHtml(t.location || "")}${t.badge ? ` · ${escapeHtml(t.badge)}` : ""}</div>
+          <div class="muted tiny" style="margin-top:2px;">${summaryTeam}</div>
+        </div>
+        <span class="run-caret muted tiny">▸</span>
+      </summary>
+      <div class="run-boss-detail">
+        ${roster.team.map(renderTrainerPokemon).join("")}
+      </div>
+    </details>`;
+  }
+  html += `</div>`;
+
+  // Companion panel: Rare Candies (route order)
+  const candies = DATA.candies?.perGame?.[game] || [];
+  if (candies.length) {
+    html += `<details class="run-panel"><summary>🍬 Rare Candies (${candies.length}) — route order</summary><div class="run-panel-body">`;
+    html += candies.map(c => `<div class="run-mini">
+      <span class="run-mini-name">${escapeHtml(c.location)}</span>
+      ${c.notes ? `<span class="muted tiny">${escapeHtml(c.notes)}</span>` : ""}
+    </div>`).join("");
+    html += `</div></details>`;
+  }
+
+  // Companion panel: In-Game Trades (route order)
+  const trades = DATA.trades?.perGame?.[game] || [];
+  if (trades.length) {
+    html += `<details class="run-panel"><summary>🤝 In-Game Trades (${trades.length}) — 1.5× XP boost</summary><div class="run-panel-body">`;
+    html += trades.map(t => `<div class="run-mini">
+      <span class="run-mini-name">${escapeHtml(t.gives)} <span class="muted">←</span> ${escapeHtml(t.wants)}</span>
+      <span class="muted tiny">${escapeHtml(t.location || "")}</span>
+    </div>`).join("");
+    html += `</div></details>`;
+  }
+
+  setContent(html);
+
+  // Wire boss check toggles (in-place update; don't toggle the <details>)
+  $$(".run-check").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = btn.dataset.boss;
+      const prog = getRunProgress();
+      const idx = prog.indexOf(id);
+      const nowDone = idx < 0;
+      if (nowDone) prog.push(id); else prog.splice(idx, 1);
+      saveState();
+      btn.textContent = nowDone ? "✓" : "";
+      btn.closest(".run-boss")?.classList.toggle("done", nowDone);
+      updateRunProgressUI();
+    });
+  });
+
+  startClockTicking();
 }
 
 function renderTeamCard(p) {
