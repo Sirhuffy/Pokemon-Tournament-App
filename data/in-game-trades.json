@@ -42,7 +42,7 @@
         "wants": "Krabby",
         "gives": "Voltorb",
         "givesNickname": "VOLTY",
-        "heldItem": "PrzCure Berry",
+        "heldItem": "PRZCureBerry",
         "notes": null,
         "source": "https://bulbapedia.bulbagarden.net/wiki/In-game_trade"
       },
@@ -101,7 +101,7 @@
         "wants": "Krabby",
         "gives": "Voltorb",
         "givesNickname": "VOLTY",
-        "heldItem": "PrzCure Berry",
+        "heldItem": "PRZCureBerry",
         "notes": null,
         "source": "https://bulbapedia.bulbagarden.net/wiki/In-game_trade"
       },
@@ -160,7 +160,7 @@
         "wants": "Krabby",
         "gives": "Voltorb",
         "givesNickname": "VOLTY",
-        "heldItem": "PrzCure Berry",
+        "heldItem": "PRZCureBerry",
         "notes": null,
         "source": "https://bulbapedia.bulbagarden.net/wiki/In-game_trade"
       },
@@ -178,7 +178,7 @@
         "location": "Power Plant (Route 10)",
         "wants": "Dugtrio",
         "gives": "Magneton",
-        "heldItem": "Mystery Berry",
+        "heldItem": "MysteryBerry",
         "notes": "Crystal only.",
         "source": "https://bulbapedia.bulbagarden.net/wiki/In-game_trade"
       },
@@ -196,7 +196,7 @@
         "location": "Pewter City Pokémon Center",
         "wants": "Haunter",
         "gives": "Xatu",
-        "heldItem": "Mystery Berry",
+        "heldItem": "MysteryBerry",
         "notes": "Crystal replaces the G/S Rapidash trade.",
         "source": "https://bulbapedia.bulbagarden.net/wiki/In-game_trade"
       }

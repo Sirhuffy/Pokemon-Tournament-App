@@ -189,6 +189,10 @@ input:focus, select:focus, textarea:focus {
   min-width: 160px;
   box-shadow: 0 6px 20px rgba(0,0,0,0.35);
 }
+/* The `hidden` attribute only sets display:none at the UA level, which the
+   display:flex above would override — restore it with higher specificity so
+   closed menus actually stay closed. */
+.nav-group-menu[hidden] { display: none; }
 .nav-group-menu button {
   width: 100%;
   text-align: left;
