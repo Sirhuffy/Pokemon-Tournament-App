@@ -162,6 +162,39 @@ input:focus, select:focus, textarea:focus {
   background: var(--bg-elev-2);
 }
 
+/* Nav dropdown groups (Reference / Strategy) */
+.nav-group {
+  position: relative;
+  flex: 0 0 auto;
+}
+.nav-group-trigger {
+  /* inherits .nav-tabs button look via the rule below */
+}
+.nav-tabs .nav-group-trigger.open {
+  background: var(--bg-elev-2);
+  color: var(--text);
+}
+/* Fixed positioning (coords set in JS) so the menu isn't clipped by the
+   nav strip's horizontal overflow. */
+.nav-group-menu {
+  position: fixed;
+  z-index: 50;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+}
+.nav-group-menu button {
+  width: 100%;
+  text-align: left;
+  border-radius: var(--radius-sm);
+}
+
 /* ================================================================
    CONTENT AREA
    ================================================================ */
@@ -318,6 +351,60 @@ input:focus, select:focus, textarea:focus {
   font-size: 18px;
   margin-right: 4px;
 }
+/* Tournament countdown clock (Team page) */
+.clock-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clock-head {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.clock-icon { font-size: 15px; }
+.clock-readout {
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.clock-readout .clock-time {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.5px;
+}
+.clock-readout.warning-time .clock-time { color: #e0a83a; }
+.clock-readout.expired .clock-time { color: var(--danger); }
+.clock-actions { display: flex; gap: 8px; }
+.clock-actions .btn { min-height: 34px; font-size: 13px; }
+.clock-duration {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.clock-duration-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.clock-duration-inputs input[type="number"] {
+  width: 56px;
+  text-align: center;
+  padding: 6px 4px;
+  min-height: 34px;
+}
+
 .team-grid {
   display: grid;
   grid-template-columns: 1fr;

@@ -55,15 +55,25 @@
     <button data-page="team"     class="active">Team</button>
     <button data-page="pokedex">Pokédex</button>
     <button data-page="maps">Maps</button>
-    <button data-page="moves">Moves</button>
-    <button data-page="items">Items</button>
-    <button data-page="tms">TMs/HMs</button>
-    <button data-page="ivcalc">IV/DV Calc</button>
-    <button data-page="dmgcalc">Damage Calc</button>
+    <div class="nav-group">
+      <button class="nav-group-trigger" data-group="reference">Reference ▾</button>
+      <div class="nav-group-menu" data-group-menu="reference" hidden>
+        <button data-page="moves">Moves</button>
+        <button data-page="items">Items</button>
+        <button data-page="tms">TMs/HMs</button>
+      </div>
+    </div>
+    <div class="nav-group">
+      <button class="nav-group-trigger" data-group="strategy">Strategy ▾</button>
+      <div class="nav-group-menu" data-group-menu="strategy" hidden>
+        <button data-page="ivcalc">IV/DV Calc</button>
+        <button data-page="dmgcalc">Damage Calc</button>
+        <button data-page="weakness">Weakness</button>
+        <button data-page="typechart">Type Chart</button>
+        <button data-page="evtrain">EV Training</button>
+      </div>
+    </div>
     <button data-page="trainers">Trainers</button>
-    <button data-page="weakness">Weakness</button>
-    <button data-page="typechart">Type Chart</button>
-    <button data-page="evtrain">EV Training</button>
     <button data-page="candies">Rare Candies</button>
     <button data-page="trades">Trades</button>
     <button data-page="rules">Rules</button>

@@ -167,7 +167,12 @@ async function fetchJSON(url, required) {
 const LS_KEYS = {
   team: "ptc.team", game: "ptc.game", levelCap: "ptc.levelCap",
   page: "ptc.page", customMoves: "ptc.customMoves",
+  clockStart: "ptc.clockStart", clockDuration: "ptc.clockDuration",
 };
+
+// Live countdown interval handle for the tournament clock (Team page).
+let clockTimer = null;
+const DEFAULT_DURATION_MIN = 18 * 60; // 18 hours, adjustable by the user
 
 function saveState() {
   try {
@@ -221,10 +226,56 @@ function bindControls() {
     openPage(STATE.currentPage);
   });
   navTabs.addEventListener("click", (e) => {
+    // Dropdown trigger toggles its menu open/closed
+    const trigger = e.target.closest(".nav-group-trigger");
+    if (trigger) {
+      const group = trigger.dataset.group;
+      const menu = navTabs.querySelector(`[data-group-menu="${group}"]`);
+      const willOpen = menu.hidden;
+      closeAllNavMenus();
+      if (willOpen) {
+        menu.hidden = false;
+        trigger.classList.add("open");
+        positionNavMenu(trigger, menu);
+      }
+      return;
+    }
+    // Page button (works for top-level buttons and items inside a dropdown menu)
     const btn = e.target.closest("button[data-page]");
     if (!btn) return;
+    closeAllNavMenus();
     openPage(btn.dataset.page);
   });
+
+  // Tapping anywhere outside the nav closes any open dropdown
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#navTabs")) closeAllNavMenus();
+  });
+  // Scrolling the nav strip closes any open dropdown (its fixed position would drift)
+  navTabs.addEventListener("scroll", closeAllNavMenus, { passive: true });
+}
+
+// Place a fixed-position dropdown menu just below its trigger, clamped to viewport.
+function positionNavMenu(trigger, menu) {
+  const r = trigger.getBoundingClientRect();
+  menu.style.top = `${r.bottom + 6}px`;
+  // Measure width, then clamp so it doesn't spill off the right edge
+  menu.style.left = "0px";
+  const menuWidth = menu.offsetWidth;
+  const maxLeft = window.innerWidth - menuWidth - 8;
+  menu.style.left = `${Math.max(8, Math.min(r.left, maxLeft))}px`;
+}
+
+// Which dropdown group each page belongs to (for active-state highlighting)
+const PAGE_GROUPS = {
+  moves: "reference", items: "reference", tms: "reference",
+  ivcalc: "strategy", dmgcalc: "strategy", weakness: "strategy",
+  typechart: "strategy", evtrain: "strategy",
+};
+
+function closeAllNavMenus() {
+  document.querySelectorAll("#navTabs .nav-group-menu").forEach(m => { m.hidden = true; });
+  document.querySelectorAll("#navTabs .nav-group-trigger").forEach(t => t.classList.remove("open"));
 }
 
 function applyTheme() {
@@ -243,9 +294,16 @@ function openPage(page) {
   STATE.currentPage = page;
   saveState();
 
-  // tab active state
-  document.querySelectorAll("#navTabs button").forEach(b => {
+  // Stop any running clock interval; renderTeamPage restarts it if needed.
+  if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+
+  // tab active state — highlight the page button...
+  document.querySelectorAll("#navTabs button[data-page]").forEach(b => {
     b.classList.toggle("active", b.dataset.page === page);
+  });
+  // ...and the parent dropdown trigger if the active page lives inside one
+  document.querySelectorAll("#navTabs .nav-group-trigger").forEach(t => {
+    t.classList.toggle("active", PAGE_GROUPS[page] === t.dataset.group);
   });
 
   switch (page) {
@@ -595,6 +653,7 @@ function renderTeamPage() {
 
   let html = `
     <h2>Team Builder</h2>
+    ${renderTournamentClock()}
     <div class="team-summary">
       <div class="count"><strong>${teamObjs.length}</strong>/6 selected</div>
       <div class="row-actions">
@@ -638,6 +697,7 @@ function renderTeamPage() {
       openPage("team");
     }
   });
+  wireTournamentClock();
   // Wire per-card buttons
   $$(".team-card .remove-btn").forEach(btn => {
     btn.addEventListener("click", (e) => {
@@ -659,6 +719,119 @@ function renderTeamPage() {
       renderTeamPage();
     });
   });
+}
+
+// ============================ TOURNAMENT CLOCK ============================
+function getClockStart() {
+  const v = parseInt(localStorage.getItem(LS_KEYS.clockStart) || "", 10);
+  return Number.isFinite(v) ? v : null;
+}
+
+function getClockDurationMin() {
+  const v = parseInt(localStorage.getItem(LS_KEYS.clockDuration) || "", 10);
+  return Number.isFinite(v) && v > 0 ? v : DEFAULT_DURATION_MIN;
+}
+
+function renderTournamentClock() {
+  const start = getClockStart();
+  const durMin = getClockDurationMin();
+  const dh = Math.floor(durMin / 60);
+  const dm = durMin % 60;
+  const durationControls = `
+    <div class="clock-duration">
+      <label class="muted tiny">Duration</label>
+      <span class="clock-duration-inputs">
+        <input type="number" id="clockHours" min="0" max="99" value="${dh}" inputmode="numeric" aria-label="Hours"><span class="muted tiny">h</span>
+        <input type="number" id="clockMins" min="0" max="59" value="${dm}" inputmode="numeric" aria-label="Minutes"><span class="muted tiny">m</span>
+      </span>
+    </div>`;
+  if (!start) {
+    return `<div class="clock-card">
+      <div class="clock-head"><span class="clock-icon">⏱</span> Tournament Clock</div>
+      ${durationControls}
+      <button class="btn btn-primary" id="clockStartBtn">Start timer</button>
+    </div>`;
+  }
+  return `<div class="clock-card">
+    <div class="clock-head"><span class="clock-icon">⏱</span> Tournament Clock</div>
+    <div class="clock-readout" id="clockReadout">—</div>
+    ${durationControls}
+    <p class="muted tiny">Editing the duration adjusts the time remaining live.</p>
+    <div class="clock-actions">
+      <button class="btn btn-ghost" id="clockResetBtn">Reset clock</button>
+    </div>
+  </div>`;
+}
+
+function updateClockReadout() {
+  const el = document.getElementById("clockReadout");
+  if (!el) return false; // not on the team page anymore — let caller stop the interval
+  const start = getClockStart();
+  if (!start) return false;
+  const remaining = getClockDurationMin() * 60000 - (Date.now() - start);
+  const startedAt = new Date(start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (remaining <= 0) {
+    el.classList.remove("warning-time");
+    el.classList.add("expired");
+    el.innerHTML = `<span class="clock-time">0:00:00</span> <span class="muted tiny">— time's up · started ${escapeHtml(startedAt)}</span>`;
+    return true;
+  }
+  el.classList.remove("expired");
+  const h = Math.floor(remaining / 3600000);
+  const m = Math.floor((remaining % 3600000) / 60000);
+  const s = Math.floor((remaining % 60000) / 1000);
+  // Tint amber under 1 hour remaining
+  el.classList.toggle("warning-time", remaining < 3600000);
+  el.innerHTML = `<span class="clock-time">${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}</span> `
+               + `<span class="muted tiny">left · started ${escapeHtml(startedAt)}</span>`;
+  return true;
+}
+
+// Read the hours/minutes inputs into a total minute count (falls back to default if blank/zero).
+function readClockDurationInputs() {
+  const hEl = document.getElementById("clockHours");
+  const mEl = document.getElementById("clockMins");
+  let h = parseInt(hEl?.value, 10); if (!Number.isFinite(h) || h < 0) h = 0;
+  let m = parseInt(mEl?.value, 10); if (!Number.isFinite(m) || m < 0) m = 0;
+  if (m > 59) m = 59;
+  const total = h * 60 + m;
+  return total > 0 ? total : DEFAULT_DURATION_MIN;
+}
+
+function wireTournamentClock() {
+  const hEl = document.getElementById("clockHours");
+  const mEl = document.getElementById("clockMins");
+  if (hEl && mEl) {
+    [hEl, mEl].forEach(inp => inp.addEventListener("input", () => {
+      localStorage.setItem(LS_KEYS.clockDuration, String(readClockDurationInputs()));
+      updateClockReadout(); // live-adjust the countdown if the clock is already running
+    }));
+  }
+  const startBtn = document.getElementById("clockStartBtn");
+  if (startBtn) {
+    startBtn.addEventListener("click", () => {
+      localStorage.setItem(LS_KEYS.clockDuration, String(readClockDurationInputs()));
+      localStorage.setItem(LS_KEYS.clockStart, String(Date.now()));
+      renderTeamPage();
+    });
+  }
+  const resetBtn = document.getElementById("clockResetBtn");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      if (confirm("Reset the tournament clock? This clears your start time.")) {
+        localStorage.removeItem(LS_KEYS.clockStart);
+        renderTeamPage();
+      }
+    });
+  }
+  // Start the live ticking interval if a clock is running
+  if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+  if (getClockStart() && document.getElementById("clockReadout")) {
+    updateClockReadout();
+    clockTimer = setInterval(() => {
+      if (!updateClockReadout()) { clearInterval(clockTimer); clockTimer = null; }
+    }, 1000);
+  }
 }
 
 function renderTeamCard(p) {
@@ -2432,11 +2605,17 @@ function renderCandiesPage() {
   const list = DATA.candies.perGame?.[game] || [];
 
   const family = gameInfo().family;
-  const pickupTip = family === "frlg"
-    ? " Use <strong>Meowth</strong> with Pickup Ability for more!"
-    : family === "rse"
-    ? " Use <strong>Zigzagoon</strong> with Pickup Ability for more!"
-    : " Edit <code>tools/rare_candies.xlsx</code> and re-run <code>build_rare_candies.py</code> to add more.";
+  let pickupTip;
+  if (family === "frlg") {
+    pickupTip = " Use <strong>Meowth</strong> with Pickup Ability for more!";
+  } else if (family === "rse") {
+    pickupTip = " Use <strong>Zigzagoon</strong> with Pickup Ability for more!";
+    if (STATE.currentGame === "emerald") {
+      pickupTip += " In Emerald, Pickup is level-based — Rare Candies only start appearing at <strong>Lv 21+</strong>, with better odds every 10 levels.";
+    }
+  } else {
+    pickupTip = " Edit <code>tools/rare_candies.xlsx</code> and re-run <code>build_rare_candies.py</code> to add more.";
+  }
 
   let html = `
     <h2>Rare Candies — ${escapeHtml(gameInfo().label)}</h2>
@@ -2496,7 +2675,6 @@ function renderTradesPage() {
   let html = `
     <h2>In-Game Trades — ${escapeHtml(gameInfo().label)}</h2>
     <p class="muted tiny">Traded Pokémon receive a <strong>1.5× experience boost</strong>, useful for racing the 18-hour clock.</p>
-    <div class="warning">⚠️ <strong>Hand-curated from Bulbapedia.</strong> Verify each entry against your cartridge before tournament use. Edit <code>data/in-game-trades.json</code> to correct or expand.</div>
     <p class="muted tiny" style="margin-top:8px;">${list.length} known trade${list.length===1?"":"s"} for this game.</p>
   `;
   if (list.length === 0) {
@@ -2543,6 +2721,10 @@ function renderRulesPage() {
     <h3>Banned moves — accuracy reducers</h3>
     <p class="muted tiny">${escapeHtml(r.bannedMoves.accuracyReducers.rule)}</p>
     <div class="row-list">${r.bannedMoves.accuracyReducers.moves.map(li).join("")}</div>
+
+    <h3>Banned moves — one-hit KO</h3>
+    <p class="muted tiny">${escapeHtml(r.bannedMoves.ohko.rule)}</p>
+    <div class="row-list">${r.bannedMoves.ohko.moves.map(li).join("")}</div>
 
     <h3>Banned moves — non-damaging recovery</h3>
     <p class="muted tiny">${escapeHtml(r.bannedMoves.nonDamagingRecovery.rule)}</p>

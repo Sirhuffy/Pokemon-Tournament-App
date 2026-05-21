@@ -12,8 +12,7 @@
       "heldItem": "(optional) Item the received Pokemon holds",
       "notes": "(optional) Conditions, level, useful items held, etc.",
       "source": "URL to verify"
-    },
-    "verificationReminder": "Verify every trade against your cartridge before relying on it for the tournament."
+    }
   },
   "perGame": {
     "gold": [
@@ -62,7 +61,7 @@
         "wants": "Chansey",
         "gives": "Aerodactyl",
         "heldItem": "Gold Berry",
-        "notes": "Verify on cartridge — unusual trade location.",
+        "notes": null,
         "source": "https://bulbapedia.bulbagarden.net/wiki/In-game_trade"
       },
       {
@@ -121,7 +120,7 @@
         "wants": "Chansey",
         "gives": "Aerodactyl",
         "heldItem": "Gold Berry",
-        "notes": "Verify on cartridge — unusual trade location.",
+        "notes": null,
         "source": "https://bulbapedia.bulbagarden.net/wiki/In-game_trade"
       },
       {
@@ -189,7 +188,7 @@
         "wants": "Chansey",
         "gives": "Aerodactyl",
         "heldItem": "Gold Berry",
-        "notes": "Verify on cartridge — unusual trade location.",
+        "notes": null,
         "source": "https://bulbapedia.bulbagarden.net/wiki/In-game_trade"
       },
       {
