@@ -18,6 +18,7 @@ const STATE = {
   customMoves: {},     // { pokemonName: [slot0|null, slot1|null, slot2|null, slot3|null] }
   runProgress: {},     // { gameKey: [trainerId, ...] } — bosses marked cleared in the Run Plan
   savedTeams: {},      // { slotName: { game, levelCap, team:[...], customMoves:{} } }
+  draftedTypes: [],    // up to 6 types drawn in the pre-tournament raffle
 };
 
 // Raw data caches
@@ -137,6 +138,8 @@ async function initApp() {
     maybeImportSharedTeam(); // honor a #team=… share link before binding controls
     bindControls();
     applyTheme();
+    renderHeaderClock();   // skinny clock bar in the header, visible on every page
+    startClockTicker();    // single persistent 1s ticker
     openPage(STATE.currentPage);
 
     // Register service worker (PWA)
@@ -172,6 +175,7 @@ const LS_KEYS = {
   page: "ptc.page", customMoves: "ptc.customMoves",
   clockStart: "ptc.clockStart", clockDuration: "ptc.clockDuration",
   runProgress: "ptc.runProgress", savedTeams: "ptc.savedTeams",
+  draftedTypes: "ptc.draftedTypes",
 };
 
 // Live countdown interval handle for the tournament clock (Team page).
@@ -187,6 +191,7 @@ function saveState() {
     localStorage.setItem(LS_KEYS.customMoves, JSON.stringify(STATE.customMoves));
     localStorage.setItem(LS_KEYS.runProgress, JSON.stringify(STATE.runProgress));
     localStorage.setItem(LS_KEYS.savedTeams, JSON.stringify(STATE.savedTeams));
+    localStorage.setItem(LS_KEYS.draftedTypes, JSON.stringify(STATE.draftedTypes));
   } catch (e) { /* localStorage may be unavailable */ }
 }
 
@@ -211,6 +216,8 @@ function loadSavedState() {
     if (rp && typeof rp === "object") STATE.runProgress = rp;
     const st = JSON.parse(localStorage.getItem(LS_KEYS.savedTeams) || "{}");
     if (st && typeof st === "object") STATE.savedTeams = st;
+    const dt = JSON.parse(localStorage.getItem(LS_KEYS.draftedTypes) || "[]");
+    if (Array.isArray(dt)) STATE.draftedTypes = dt.filter(t => TYPE_CHART[t]).slice(0, 6);
   } catch (e) { /* ignore */ }
 }
 
@@ -291,21 +298,12 @@ function closeAllNavMenus() {
 function applyTheme() {
   const family = STATE.rules.games[STATE.currentGame].family;
   document.body.dataset.gameFamily = family;
-  // also update subtitle text with current level cap
-  const subtitle = document.getElementById("ruleSubtitle");
-  if (subtitle) {
-    subtitle.textContent =
-      `No legendaries · Lvl ${STATE.levelCap} cap · No accuracy-reducers · Recovery only if it damages`;
-  }
 }
 
 // ============================ ROUTER ============================
 function openPage(page) {
   STATE.currentPage = page;
   saveState();
-
-  // Stop any running clock interval; renderTeamPage restarts it if needed.
-  if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
 
   // tab active state — highlight the page button...
   document.querySelectorAll("#navTabs button[data-page]").forEach(b => {
@@ -664,7 +662,7 @@ function renderTeamPage() {
 
   let html = `
     <h2>Team Builder</h2>
-    ${renderTournamentClock()}
+    ${renderDraftTypes()}
     <div class="team-summary">
       <div class="count"><strong>${teamObjs.length}</strong>/6 selected</div>
       <div class="row-actions">
@@ -710,8 +708,8 @@ function renderTeamPage() {
       openPage("team");
     }
   });
-  wireTournamentClock();
   wireSavedTeams();
+  wireDraftTypes();
   // Wire per-card buttons
   $$(".team-card .remove-btn").forEach(btn => {
     btn.addEventListener("click", (e) => {
@@ -733,6 +731,54 @@ function renderTeamPage() {
       renderTeamPage();
     });
   });
+}
+
+// ============================ DRAFTED TYPES (RAFFLE) ============================
+function renderDraftTypes() {
+  const all = Object.keys(TYPE_CHART);
+  const sel = STATE.draftedTypes || [];
+  const chips = all.map(t => {
+    const on = sel.includes(t);
+    return `<button class="draft-chip type-pill type-${t} ${on ? "on" : "off"}" data-type="${escapeHtml(t)}" aria-pressed="${on}">${t}</button>`;
+  }).join("");
+  return `<div class="draft-card">
+    <div class="draft-head">
+      <span>🎟️ Drafted types <span class="muted tiny">${sel.length}/6 picked</span></span>
+      ${sel.length ? `<button class="btn btn-ghost draft-clear-btn" id="draftClear">Clear</button>` : ""}
+    </div>
+    <div class="draft-grid">${chips}</div>
+    ${sel.length ? "" : `<p class="muted tiny" style="margin-top:6px;">Tap the types you drew in the raffle (up to 6) to track your legal picks.</p>`}
+  </div>`;
+}
+
+function wireDraftTypes() {
+  $$(".draft-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const t = btn.dataset.type;
+      const sel = STATE.draftedTypes;
+      const i = sel.indexOf(t);
+      if (i >= 0) {
+        sel.splice(i, 1);
+      } else {
+        if (sel.length >= 6) { toast("You've drafted 6 types — deselect one first", "error"); return; }
+        sel.push(t);
+      }
+      saveState();
+      renderTeamPage();
+    });
+  });
+  $("#draftClear")?.addEventListener("click", () => {
+    STATE.draftedTypes = [];
+    saveState();
+    renderTeamPage();
+  });
+}
+
+// True if the Pokémon has at least one type within the drafted set (or no draft set).
+function isOnDraft(pokemon) {
+  const sel = STATE.draftedTypes || [];
+  if (!sel.length) return true;
+  return (pokemon.types || []).some(t => sel.includes(t));
 }
 
 // ============================ SAVED TEAMS & SHARING ============================
@@ -862,58 +908,48 @@ function getClockDurationMin() {
   return Number.isFinite(v) && v > 0 ? v : DEFAULT_DURATION_MIN;
 }
 
-function renderTournamentClock() {
+// Renders the skinny clock bar in the header (visible on every page).
+function renderHeaderClock() {
+  const bar = document.getElementById("clockBar");
+  if (!bar) return;
   const start = getClockStart();
   const durMin = getClockDurationMin();
   const dh = Math.floor(durMin / 60);
   const dm = durMin % 60;
-  const durationControls = `
-    <div class="clock-duration">
-      <label class="muted tiny">Duration</label>
-      <span class="clock-duration-inputs">
-        <input type="number" id="clockHours" min="0" max="99" value="${dh}" inputmode="numeric" aria-label="Hours"><span class="muted tiny">h</span>
-        <input type="number" id="clockMins" min="0" max="59" value="${dm}" inputmode="numeric" aria-label="Minutes"><span class="muted tiny">m</span>
-      </span>
-    </div>`;
+  const durInputs = `<span class="clock-bar-dur">
+      <input type="number" id="clockHours" min="0" max="99" value="${dh}" inputmode="numeric" aria-label="Hours">h
+      <input type="number" id="clockMins" min="0" max="59" value="${dm}" inputmode="numeric" aria-label="Minutes">m
+    </span>`;
   if (!start) {
-    return `<div class="clock-card">
-      <div class="clock-head"><span class="clock-icon">⏱</span> Tournament Clock</div>
-      ${durationControls}
-      <button class="btn btn-primary" id="clockStartBtn">Start timer</button>
-    </div>`;
+    bar.innerHTML = `<span class="clock-bar-icon">⏱</span>${durInputs}`
+      + `<button class="btn btn-primary clock-bar-btn" id="clockStartBtn">Start</button>`;
+  } else {
+    bar.innerHTML = `<span class="clock-readout clock-bar-readout" id="clockReadout">—</span>${durInputs}`
+      + `<button class="btn btn-ghost clock-bar-btn" id="clockResetBtn">Reset</button>`;
   }
-  return `<div class="clock-card">
-    <div class="clock-head"><span class="clock-icon">⏱</span> Tournament Clock</div>
-    <div class="clock-readout" id="clockReadout">—</div>
-    ${durationControls}
-    <p class="muted tiny">Editing the duration adjusts the time remaining live.</p>
-    <div class="clock-actions">
-      <button class="btn btn-ghost" id="clockResetBtn">Reset clock</button>
-    </div>
-  </div>`;
+  wireHeaderClock();
+  updateClockReadout();
 }
 
 function updateClockReadout() {
   const el = document.getElementById("clockReadout");
-  if (!el) return false; // not on the team page anymore — let caller stop the interval
+  if (!el) return false;
   const start = getClockStart();
   if (!start) return false;
   const remaining = getClockDurationMin() * 60000 - (Date.now() - start);
-  const startedAt = new Date(start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   if (remaining <= 0) {
     el.classList.remove("warning-time");
     el.classList.add("expired");
-    el.innerHTML = `<span class="clock-time">0:00:00</span> <span class="muted tiny">— time's up · started ${escapeHtml(startedAt)}</span>`;
+    el.innerHTML = `<span class="clock-time">0:00:00</span> <span class="muted tiny">time's up</span>`;
     return true;
   }
   el.classList.remove("expired");
   const h = Math.floor(remaining / 3600000);
   const m = Math.floor((remaining % 3600000) / 60000);
   const s = Math.floor((remaining % 60000) / 1000);
-  // Tint amber under 1 hour remaining
-  el.classList.toggle("warning-time", remaining < 3600000);
+  el.classList.toggle("warning-time", remaining < 3600000); // amber under 1h
   el.innerHTML = `<span class="clock-time">${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}</span> `
-               + `<span class="muted tiny">left · started ${escapeHtml(startedAt)}</span>`;
+               + `<span class="muted tiny">left</span>`;
   return true;
 }
 
@@ -928,13 +964,14 @@ function readClockDurationInputs() {
   return total > 0 ? total : DEFAULT_DURATION_MIN;
 }
 
-function wireTournamentClock() {
+function wireHeaderClock() {
   const hEl = document.getElementById("clockHours");
   const mEl = document.getElementById("clockMins");
   if (hEl && mEl) {
     [hEl, mEl].forEach(inp => inp.addEventListener("input", () => {
       localStorage.setItem(LS_KEYS.clockDuration, String(readClockDurationInputs()));
-      updateClockReadout(); // live-adjust the countdown if the clock is already running
+      updateClockReadout(); // live-adjust the countdown if running
+      if (STATE.currentPage === "runplan") updateRunProgressUI();
     }));
   }
   const startBtn = document.getElementById("clockStartBtn");
@@ -942,7 +979,8 @@ function wireTournamentClock() {
     startBtn.addEventListener("click", () => {
       localStorage.setItem(LS_KEYS.clockDuration, String(readClockDurationInputs()));
       localStorage.setItem(LS_KEYS.clockStart, String(Date.now()));
-      renderTeamPage();
+      renderHeaderClock();
+      if (STATE.currentPage === "runplan") renderRunPlanPage();
     });
   }
   const resetBtn = document.getElementById("clockResetBtn");
@@ -950,24 +988,20 @@ function wireTournamentClock() {
     resetBtn.addEventListener("click", () => {
       if (confirm("Reset the tournament clock? This clears your start time.")) {
         localStorage.removeItem(LS_KEYS.clockStart);
-        renderTeamPage();
+        renderHeaderClock();
+        if (STATE.currentPage === "runplan") renderRunPlanPage();
       }
     });
   }
-  startClockTicking();
 }
 
-// Shared interval manager — used by both the Team page and the Run Plan compact clock.
-// Safe to call after any render: it clears any prior interval and starts a new one
-// only if a clock is running and a #clockReadout element is present on the page.
-function startClockTicking() {
-  if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-  if (getClockStart() && document.getElementById("clockReadout")) {
+// One persistent ticker for the header clock; started once at init.
+function startClockTicker() {
+  if (clockTimer) clearInterval(clockTimer);
+  clockTimer = setInterval(() => {
     updateClockReadout();
-    clockTimer = setInterval(() => {
-      if (!updateClockReadout()) { clearInterval(clockTimer); clockTimer = null; }
-    }, 1000);
-  }
+    if (STATE.currentPage === "runplan") updateRunProgressUI();
+  }, 1000);
 }
 
 // ============================ RUN PLAN PAGE ============================
@@ -1040,20 +1074,18 @@ function renderRunPlanPage() {
   const bossesDone = bosses.filter(b => done.includes(b.id)).length;
   const pct = gyms.length ? Math.round(gymsDone / gyms.length * 100) : 0;
 
-  const clockBlock = getClockStart()
-    ? `<div class="clock-readout" id="clockReadout">—</div>`
-    : `<div class="muted tiny">⏱ Clock not started — start it on the <strong>Team</strong> tab.</div>`;
-
   let html = `
     <h2>Run Plan — ${escapeHtml(label)}</h2>
     <div class="runplan-status">
-      ${clockBlock}
       <div class="run-progress-head">
         <span id="runBadgeCount"><strong>${gymsDone}</strong>/${gyms.length} badges</span>
         <span class="muted tiny" id="runBossCount">${bossesDone}/${bosses.length} bosses cleared</span>
       </div>
       <div class="run-progress-bar"><div class="run-progress-fill" id="runProgressFill" style="width:${pct}%;"></div></div>
-      <div class="muted tiny" id="runPace" style="margin-top:6px;">${escapeHtml(runPaceText())}</div>
+      <div class="run-status-foot">
+        <div class="muted tiny" id="runPace">${escapeHtml(runPaceText())}</div>
+        ${bossesDone ? `<button class="btn btn-ghost run-reset-btn" id="runResetBtn">Reset run</button>` : ""}
+      </div>
       <p class="muted tiny" style="margin-top:8px;">Lvl ${STATE.levelCap} cap · tap the circle to mark a boss cleared; tap the row to see its team. Candies &amp; trades below are in route order to speed up leveling.</p>
     </div>
   `;
@@ -1111,6 +1143,15 @@ function renderRunPlanPage() {
 
   setContent(html);
 
+  // Reset all checkmarks for this game
+  $("#runResetBtn")?.addEventListener("click", () => {
+    if (confirm(`Reset run progress for ${gameInfo().label}? This clears all boss checkmarks.`)) {
+      STATE.runProgress[STATE.currentGame] = [];
+      saveState();
+      renderRunPlanPage();
+    }
+  });
+
   // Wire boss check toggles (in-place update; don't toggle the <details>)
   $$(".run-check").forEach(btn => {
     btn.addEventListener("click", (e) => {
@@ -1127,8 +1168,6 @@ function renderRunPlanPage() {
       updateRunProgressUI();
     });
   });
-
-  startClockTicking();
 }
 
 function renderTeamCard(p) {
@@ -1173,11 +1212,12 @@ function renderTeamCard(p) {
     ? `<button class="btn btn-ghost reset-moves-btn" data-name="${escapeHtml(p.name)}" style="font-size:11px; min-height:30px; padding:4px 10px; margin-top:8px;">Reset moves to auto</button>`
     : "";
 
+  const offDraft = !isOnDraft(p);
   return `
     <div class="team-card">
       <div class="header">
         <div>
-          <div class="name">#${p.number} ${escapeHtml(p.name)}${isLegend ? `<span class="badge badge-banned">Legendary</span>` : ""}</div>
+          <div class="name">#${p.number} ${escapeHtml(p.name)}${isLegend ? `<span class="badge badge-banned">Legendary</span>` : ""}${offDraft ? `<span class="badge badge-warn">off-draft</span>` : ""}</div>
           <div class="types">${typesHtml}</div>
         </div>
         <button class="btn btn-icon btn-ghost remove-btn" data-name="${escapeHtml(p.name)}" aria-label="Remove">×</button>
@@ -2600,6 +2640,95 @@ const METHOD_LABELS = {
 };
 function methodLabel(m) { return METHOD_LABELS[m] || m; }
 
+// Rough gameplay-progression order for map areas, per encounters key. Each entry
+// is a lowercased substring; an area is ranked by the first entry it matches.
+// Route numbers are matched with a non-digit boundary so "route 1" ≠ "route 10".
+// Anything not matched (post-game / optional / event areas) sorts to the bottom.
+const AREA_ORDER = {
+  gsc: [
+    "new bark town","johto route 29","cherrygrove","johto route 30","johto route 31",
+    "violet city","sprout tower","johto route 32","ruins of alph","union cave","johto route 33",
+    "azalea town","slowpoke well","ilex forest","johto route 34","goldenrod city",
+    "johto route 35","national park","johto route 36","johto route 37","ecruteak city",
+    "burned tower","bell tower","johto route 38","johto route 39","olivine city",
+    "johto sea route 40","johto sea route 41","cianwood city","johto route 42","mt mortar",
+    "johto route 43","lake of rage","team rocket hq","johto route 44","ice path",
+    "blackthorn city","dragons den","johto route 45","johto route 46","dark cave","tohjo falls",
+    "kanto route 26","kanto route 27","kanto route 28","mt silver",
+    "pallet town","viridian city","kanto route 1","kanto route 2","kanto route 3","mt moon",
+    "kanto route 4","cerulean city","kanto route 24","kanto route 25","kanto route 5","kanto route 6",
+    "vermilion city","kanto route 7","kanto route 8","kanto route 9","kanto route 10","rock tunnel",
+    "kanto route 11","kanto route 12","kanto route 13","kanto route 14","kanto route 15",
+    "kanto route 16","kanto route 17","kanto route 18","fuchsia city",
+    "kanto sea route 19","kanto sea route 20","cinnabar island","kanto sea route 21",
+    "celadon city","diglett","kanto route 22","kanto victory road",
+  ],
+  rse: [
+    "littleroot town","hoenn route 101","hoenn route 103","hoenn route 102","petalburg city",
+    "hoenn route 104","petalburg woods","rustboro city","hoenn route 116","rusturf tunnel",
+    "hoenn route 105","hoenn route 106","granite cave","dewford town","hoenn route 107",
+    "hoenn route 108","hoenn route 109","slateport city","hoenn route 110","hoenn route 117",
+    "hoenn route 111","mirage tower","hoenn route 112","fiery path","hoenn route 113","hoenn route 114",
+    "meteor falls","hoenn route 115","jagged pass","lavaridge town","hoenn route 118","hoenn route 119",
+    "hoenn route 120","hoenn route 121","safari zone","hoenn route 122","mt pyre","hoenn route 123",
+    "team aqua hideout","team magma hideout","magma hideout","hoenn route 124","mossdeep city",
+    "hoenn route 125","shoal cave","hoenn route 126","hoenn route 127","hoenn route 128",
+    "seafloor cavern","sootopolis city","cave of origin","hoenn route 129","hoenn route 130",
+    "hoenn route 131","hoenn route 132","hoenn route 133","hoenn route 134","new mauville",
+    "abandoned ship","hoenn victory road","ever grande city","hoenn battle frontier","hoenn pokecenter",
+    "sky pillar","desert ruins","ancient tomb","island cave","marine cave","terra cave",
+    "artisan cave","desert underpass","mirage island","southern island","faraway island",
+    "birth island","navel rock","liberty garden","altering cave",
+  ],
+  frlg: [
+    "pallet town","kanto route 1","viridian city","kanto route 22","kanto route 2","viridian forest",
+    "kanto route 3","mt moon","kanto route 4","cerulean city","kanto route 24","kanto route 25",
+    "kanto route 5","kanto route 6","vermilion city","ss anne","kanto route 11","diglett",
+    "kanto route 9","kanto route 10","rock tunnel","kanto route 8","kanto route 7","celadon city",
+    "kanto route 16","kanto route 17","kanto route 18","fuchsia city","safari zone","kanto route 15",
+    "kanto route 14","kanto route 13","kanto route 12","pokemon tower","saffron city",
+    "kanto sea route 19","kanto sea route 20","seafoam islands","cinnabar island","pokemon mansion",
+    "kanto sea route 21","kanto route 23","kanto victory road","cerulean cave","power plant",
+    "one island","kindle road","mt ember","treasure beach","cape brink","bond bridge","berry forest",
+    "four island","icefall cave","five island","five isle meadow","memorial pillar","resort gorgeous",
+    "water labyrinth","lost cave","outcast island","green path","water path","ruin valley","pattern bush",
+    "trainer tower","sevault canyon","tanoby ruins","canyon entrance","monean chamber","liptoo chamber",
+    "weepth chamber","dilford chamber","scufib chamber","rixy chamber","viapos chamber",
+    "three isle port","altering cave","birth island","navel rock",
+  ],
+};
+const AREA_ORDER_RE = {}; // compiled regex cache, keyed by game
+
+function areaFloorRank(s) {
+  if (s.includes("entrance")) return 0;
+  if (s.includes("outside")) return 1;
+  let m = s.match(/b(\d+)f/);
+  if (m) return 300 + parseInt(m[1], 10);
+  m = s.match(/(\d+)f/);
+  if (m) return 100 + parseInt(m[1], 10);
+  if (/(summit|roof|apex|\btop\b)/.test(s)) return 900;
+  return 50;
+}
+
+function areaSpineRank(name, gameKey) {
+  const spine = AREA_ORDER[gameKey] || [];
+  if (!AREA_ORDER_RE[gameKey]) {
+    AREA_ORDER_RE[gameKey] = spine.map(e =>
+      new RegExp(e.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:\\D|$)"));
+  }
+  const res = AREA_ORDER_RE[gameKey];
+  const lower = name.toLowerCase();
+  for (let i = 0; i < res.length; i++) if (res[i].test(lower)) return i;
+  return spine.length; // unmatched → bottom
+}
+
+function sortAreasByProgression(names, gameKey) {
+  const rank = {};
+  for (const n of names) rank[n] = { s: areaSpineRank(n, gameKey), f: areaFloorRank(n.toLowerCase()) };
+  return names.slice().sort((a, b) =>
+    rank[a].s - rank[b].s || rank[a].f - rank[b].f || a.localeCompare(b));
+}
+
 function buildAreaIndex(encountersKey) {
   if (AREA_INDEX[encountersKey]) return AREA_INDEX[encountersKey];
   const areas = {};
@@ -2632,7 +2761,7 @@ let mapState = { query: "", openArea: null, methodFilter: "" };
 function renderMapsPage() {
   const key = gameInfo().encountersKey;
   const areas = buildAreaIndex(key);
-  const areaNames = Object.keys(areas).sort((a, b) => a.localeCompare(b));
+  const areaNames = sortAreasByProgression(Object.keys(areas), key);
 
   if (mapState.openArea) return renderAreaDetail(mapState.openArea, areas);
 
@@ -2645,7 +2774,7 @@ function renderMapsPage() {
   let html = `
     <h2>Maps — ${escapeHtml(gameInfo().label)}</h2>
     ${regionMapHtml()}
-    <p class="muted tiny">${areaNames.length} areas with wild encounter data. Tap an area to see what's there.</p>
+    <p class="muted tiny">${areaNames.length} areas, in rough game order. Tap an area to see what's there.</p>
     <input type="search" id="mapSearch" placeholder="Search areas (e.g. Route 32, Mt. Moon)…" value="${escapeHtml(mapState.query)}">
     <div class="flex" style="gap:8px; margin-top:8px;">
       <select id="methodFilter" style="flex:1;">

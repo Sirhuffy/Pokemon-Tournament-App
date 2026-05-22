@@ -1,7 +1,7 @@
 /* Pokemon Tournament Companion — service worker
    Versioned cache: bump CACHE_VERSION to force clients to refresh. */
 
-const CACHE_VERSION = "ptc-v8";
+const CACHE_VERSION = "ptc-v10";
 const CORE_ASSETS = [
   "./",
   "./index.html",

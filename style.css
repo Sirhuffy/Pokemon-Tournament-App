@@ -71,11 +71,39 @@ input, select, textarea { font-family: inherit; color: var(--text); }
   font-weight: 700;
   letter-spacing: 0.3px;
 }
-.app-header .subtitle {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
+/* Skinny tournament clock bar in the header (all pages) */
+.clock-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.clock-bar-icon { font-size: 14px; }
+.clock-bar-readout { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.clock-bar-readout .clock-time { font-size: 16px; font-weight: 700; color: var(--accent); }
+.clock-bar-readout.warning-time .clock-time { color: #e0a83a; }
+.clock-bar-readout.expired .clock-time { color: var(--danger); }
+.clock-bar-dur {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--text-dim);
+  font-size: 12px;
+}
+.clock-bar-dur input[type="number"] {
+  width: 38px;
+  min-height: 28px;
+  padding: 2px 4px;
+  text-align: center;
+  font-size: 13px;
+}
+.clock-bar-btn {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 13px;
 }
 
 /* ================================================================
@@ -333,6 +361,49 @@ input:focus, select:focus, textarea:focus {
 .type-Dark     { background:#4a3a2c; }
 .type-Steel    { background:#788896; }
 
+/* ===================== DRAFTED TYPES (raffle) ===================== */
+.draft-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.draft-clear-btn {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.draft-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.draft-chip {
+  border: none;
+  cursor: pointer;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  min-height: 32px;
+  transition: opacity 0.12s ease, box-shadow 0.12s ease;
+}
+.draft-chip.off { opacity: 0.32; }
+.draft-chip.on {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--bg-elev), 0 0 0 4px var(--text);
+}
+
 /* ================================================================
    TEAM
    ================================================================ */
@@ -355,60 +426,6 @@ input:focus, select:focus, textarea:focus {
   font-size: 18px;
   margin-right: 4px;
 }
-/* Tournament countdown clock (Team page) */
-.clock-card {
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px 14px;
-  margin-bottom: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.clock-head {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-dim);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.clock-icon { font-size: 15px; }
-.clock-readout {
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.clock-readout .clock-time {
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--accent);
-  letter-spacing: 0.5px;
-}
-.clock-readout.warning-time .clock-time { color: #e0a83a; }
-.clock-readout.expired .clock-time { color: var(--danger); }
-.clock-actions { display: flex; gap: 8px; }
-.clock-actions .btn { min-height: 34px; font-size: 13px; }
-.clock-duration {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.clock-duration-inputs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.clock-duration-inputs input[type="number"] {
-  width: 56px;
-  text-align: center;
-  padding: 6px 4px;
-  min-height: 34px;
-}
-
 /* ===================== RUN PLAN ===================== */
 .runplan-status {
   background: var(--bg-elev);
@@ -436,6 +453,19 @@ input:focus, select:focus, textarea:focus {
   background: var(--accent);
   border-radius: 999px;
   transition: width 0.25s ease;
+}
+.run-status-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+.run-reset-btn {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 .run-section {
   font-size: 13px;
