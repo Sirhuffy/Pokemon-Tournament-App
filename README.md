@@ -32,7 +32,7 @@ js/tools.js         Damage calc, IV/DV calc, coverage, type chart, EV training
 js/results.js       Yearly results log
 data/*.json         game data (built by the Python scripts in tools/, kept locally)
 icons/sprites/      Crystal, FRLG and Emerald sprites (via PokéAPI)
-fonts/              Pixelify Sans + Atkinson Hyperlegible (SIL Open Font License)
+fonts/              Pixelify Sans (letters) + Atkinson Hyperlegible and its Mono (body text and all digits), SIL Open Font License
 service-worker.js   offline cache
 ```
 

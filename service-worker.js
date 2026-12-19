@@ -1,13 +1,13 @@
 /* Pokémon Tournament Companion — service worker
    Bump CACHE_VERSION after any code or data change so installed copies refresh. */
 
-const CACHE_VERSION = "ptc-v13";
+const CACHE_VERSION = "ptc-v14";
 const CORE_ASSETS = [
   "./", "./index.html", "./style.css", "./manifest.json",
   "./js/core.js", "./js/shell.js", "./js/home.js", "./js/team.js", "./js/run.js",
   "./js/dex.js", "./js/maps.js", "./js/reference.js", "./js/tools.js", "./js/results.js", "./js/randomizer.js",
   "./fonts/pixelify-sans-latin-500-normal.woff2", "./fonts/pixelify-sans-latin-700-normal.woff2",
-  "./fonts/atkinson-hyperlegible-latin-400-normal.woff2", "./fonts/atkinson-hyperlegible-latin-700-normal.woff2",
+  "./fonts/atkinson-hyperlegible-latin-400-normal.woff2", "./fonts/atkinson-hyperlegible-mono-latin-700-normal.woff2", "./fonts/atkinson-hyperlegible-latin-700-normal.woff2",
   "./icons/icon-192.png", "./icons/icon-512.png",
   "./icons/maps/johto_kanto.png", "./icons/maps/hoenn.png",
   "./data/tournament-rules.json", "./data/pokemon-core.json", "./data/moves.json", "./data/learnsets.json",

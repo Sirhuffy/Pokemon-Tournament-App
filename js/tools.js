@@ -139,7 +139,12 @@ function refreshMoveDropdown() {
   ].filter(g => g[1].length);
   sel.innerHTML = `<option value="">Pick a move</option>` + groups.map(([l, items]) =>
     `<optgroup label="${l}">${items.map(n => { const md = getMoveData(n); return `<option value="${escapeHtml(n)}">${escapeHtml(n)} — ${md.type} ${md.power}</option>`; }).join("")}</optgroup>`).join("");
-  if (!s.move) s.move = groups[0]?.[1][0] || null;
+  if (!s.move) {
+    // Default to the hardest-hitting option (power × STAB) in the first group
+    const A = IDX.pokemonByName[s.attacker];
+    const score = n => { const md = getMoveData(n); return (md?.power || 0) * (A?.types.includes(md?.type) ? 1.5 : 1); };
+    s.move = (groups[0]?.[1] || []).slice().sort((a, b) => score(b) - score(a))[0] || null;
+  }
   if (s.move) sel.value = s.move;
 }
 
