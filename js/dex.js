@@ -19,7 +19,7 @@ function renderPokedexPage() {
       <button class="fchip ${f.regionOnly ? "on" : ""}" id="fRegion">${hasCuratedAvailability() ? "Catchable here" : "This region"}</button>
       <button class="fchip ${f.includeLegendary ? "on" : ""}" id="fLegend">Legendaries</button>
     </div>
-    ${hasDraft && f.draftOnly ? `<div class="draft-summary" style="margin-top:10px">${typePills(STATE.draftedTypes, true)}</div>` : ""}
+    ${hasDraft && f.draftOnly ? `<div class="draft-summary" style="margin-top:10px">${draftPills(STATE.draftedTypes, true)}</div>` : ""}
     <div id="pokeResults" style="margin-top:12px"></div>`;
   setContent(html);
 

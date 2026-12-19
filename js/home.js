@@ -110,7 +110,7 @@ function homeLive(cs) {
       ${homeTile("runplan", ICON.flag, "Run plan", "All bosses")}
     </div>
 
-    ${STATE.draftedTypes.length ? `<div class="section-title">Drafted types</div><div class="draft-summary">${typePills(STATE.draftedTypes)}</div>` : ""}`;
+    ${STATE.draftedTypes.length ? `<div class="section-title">Drafted types</div><div class="draft-summary">${draftPills(STATE.draftedTypes)}</div>` : ""}`;
 }
 
 function nextBossPanel(t) {

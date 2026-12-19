@@ -49,7 +49,7 @@ function resultCard(r) {
         <button class="btn btn-sm btn-quiet" data-edit-result="${escapeHtml(r.id)}">Edit</button></div>
     </div>
     ${(r.team || []).length ? `<div class="row-flex" style="gap:2px; margin-top:10px">${r.team.map(n => `<button class="sprite-box" style="border:0;padding:0;cursor:pointer" data-mon="${escapeHtml(n)}" title="${escapeHtml(displayName(n))}">${spriteImg(n, 48)}</button>`).join("")}</div>` : ""}
-    ${(r.drafted || []).length ? `<div class="draft-summary" style="margin-top:8px">${typePills(r.drafted, true)}</div>` : ""}
+    ${(r.drafted || []).length ? `<div class="draft-summary" style="margin-top:8px">${draftPills(r.drafted, true)}</div>` : ""}
     ${r.time || r.winner ? `<dl class="kv" style="margin-top:10px">${r.time ? `<dt>Finished</dt><dd>${escapeHtml(r.time)}</dd>` : ""}${r.winner ? `<dt>Winner</dt><dd>${escapeHtml(r.winner)}</dd>` : ""}</dl>` : ""}
     ${r.notes ? `<p class="note" style="white-space:pre-wrap">${escapeHtml(r.notes)}</p>` : ""}
   </div>`;
@@ -82,7 +82,7 @@ function openResultSheet(id) {
     </div>
     <div class="section-title">Your team</div><div id="rsTeam">${teamEditor()}</div>
     <div class="section-title">Drafted types</div>
-    <div class="draft-grid" id="rsDraft">${TYPES.map(t => `<button class="draft-chip type-${t} ${state.drafted.includes(t) ? "on" : "off"}" data-t="${t}">${t}</button>`).join("")}</div>
+    <div id="rsDraftWrap">${renderDraftGrid(state.drafted, "rsDraft")}</div>
     <div class="section-title">Notes</div>
     <textarea id="rsNotes" placeholder="What worked, what didn't, the funniest moment…">${escapeHtml(r.notes || "")}</textarea>`;
   const foot = `<div class="btn-row">${existing ? `<button class="btn btn-danger" id="rsDelete">Delete</button>` : ""}<button class="btn btn-primary" id="rsSave">${existing ? "Save changes" : "Save year"}</button></div>`;
@@ -97,11 +97,11 @@ function openResultSheet(id) {
       };
       const redraw = () => { $("#rsTeam", root).innerHTML = teamEditor(); wireTeam(); };
       wireTeam();
-      $$("#rsDraft [data-t]", root).forEach(b => b.addEventListener("click", () => {
-        const t = b.dataset.t, i = state.drafted.indexOf(t);
-        if (i >= 0) state.drafted.splice(i, 1); else if (state.drafted.length < 6) state.drafted.push(t);
-        b.classList.toggle("on", state.drafted.includes(t)); b.classList.toggle("off", !state.drafted.includes(t));
-      }));
+      const drawDraft = () => {
+        $("#rsDraftWrap", root).innerHTML = renderDraftGrid(state.drafted, "rsDraft");
+        wireDraftGrid(root, "rsDraft", state.drafted, drawDraft);
+      };
+      wireDraftGrid(root, "rsDraft", state.drafted, drawDraft);
       // Lightweight inline search to add a Pokémon without leaving this sheet
       function pickInline(root) {
         const holder = $("#rsTeam", root);

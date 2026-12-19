@@ -26,7 +26,7 @@ function renderTeamPage() {
 
   html += `<div class="panel" style="padding:10px 12px">
     <div class="row-flex" style="justify-content:space-between">
-      <div class="draft-summary">${STATE.draftedTypes.length ? typePills(STATE.draftedTypes, true) : `<span class="muted">No drafted types set</span>`}</div>
+      <div class="draft-summary">${STATE.draftedTypes.length ? draftPills(STATE.draftedTypes, true) : `<span class="muted">No drafted types set</span>`}</div>
       <button class="btn btn-sm btn-quiet" id="editDraftBtn">${STATE.draftedTypes.length ? "Edit draft" : "Set draft"}</button>
     </div></div>`;
 
@@ -124,25 +124,52 @@ function removeFromTeam(name) {
 }
 
 // ============================ DRAFTED TYPES ============================
+// A draft is a list of up to 6 type draws; the same type can be drawn twice.
+// Tap a type to add it (or remove every copy of it); the small + adds another copy.
+function draftCount(list, t) { return list.filter(x => x === t).length; }
+
+function renderDraftGrid(list, gridId) {
+  const full = list.length >= 6;
+  return `<div class="draft-grid" id="${gridId}">${TYPES.map(t => {
+    const n = draftCount(list, t);
+    return `<div class="draft-cell">
+      <button class="draft-chip type-${t} ${n ? "on" : "off"}" data-type="${t}" aria-pressed="${n > 0}"
+        aria-label="${t}${n ? `, drafted ${n === 1 ? "once" : n + " times"}. Tap to remove` : ". Tap to add"}">${t}${n > 1 ? ` <span class="draft-count">×${n}</span>` : ""}</button>
+      ${n && !full ? `<button class="draft-plus" data-plus="${t}" aria-label="Add another ${t}">+</button>` : ""}
+    </div>`;
+  }).join("")}</div>`;
+}
+// Wires a draft grid; `list` is mutated in place, then onChange() runs.
+function wireDraftGrid(root, gridId, list, onChange) {
+  const add = (t) => {
+    if (list.length >= 6) return toast("That's 6 draws — remove a type first", "error");
+    list.push(t); onChange();
+  };
+  $$(`#${gridId} .draft-chip`, root).forEach(btn => btn.addEventListener("click", () => {
+    const t = btn.dataset.type;
+    if (draftCount(list, t)) { for (let i = list.length - 1; i >= 0; i--) if (list[i] === t) list.splice(i, 1); onChange(); }
+    else add(t);
+  }));
+  $$(`#${gridId} .draft-plus`, root).forEach(btn => btn.addEventListener("click", (e) => { e.stopPropagation(); add(btn.dataset.plus); }));
+}
+// Draft shown as pills, grouping repeats ("Fire ×2")
+function draftPills(list, sm = false) {
+  const seen = [];
+  (list || []).forEach(t => { if (!seen.includes(t)) seen.push(t); });
+  return seen.map(t => { const n = draftCount(list, t);
+    return `<span class="type type-${escapeHtml(t)}${sm ? " sm" : ""}">${escapeHtml(t)}${n > 1 ? ` ×${n}` : ""}</span>`; }).join("");
+}
+
 function renderDraftEditor() {
   const sel = STATE.draftedTypes;
-  return `<div class="draft-grid" id="draftGrid">${TYPES.map(t => {
-      const on = sel.includes(t);
-      return `<button class="draft-chip type-${t} ${on ? "on" : "off"}" data-type="${t}" aria-pressed="${on}">${t}</button>`;
-    }).join("")}</div>
+  return `${renderDraftGrid(sel, "draftGrid")}
     <div class="row-flex" style="justify-content:space-between; margin-top:8px">
-      <span class="note" style="margin:0">${sel.length ? "Tap a type again to remove it." : "Tap the types you drew (up to 6)."}</span>
+      <span class="note" style="margin:0">${sel.length ? "Tap + if you drew a type twice. Tap the type itself to remove it." : "Tap the types you drew (up to 6)."}</span>
       ${sel.length ? `<button class="btn btn-sm btn-quiet" id="draftClear">Clear</button>` : ""}
     </div>`;
 }
 function wireDraftEditor(onChange, root = document) {
-  $$("#draftGrid .draft-chip", root).forEach(btn => btn.addEventListener("click", () => {
-    const t = btn.dataset.type, sel = STATE.draftedTypes, i = sel.indexOf(t);
-    if (i >= 0) sel.splice(i, 1);
-    else if (sel.length >= 6) return toast("You've drafted 6 types — remove one first", "error");
-    else sel.push(t);
-    saveState(); onChange();
-  }));
+  wireDraftGrid(root, "draftGrid", STATE.draftedTypes, () => { saveState(); onChange(); });
   $("#draftClear", root)?.addEventListener("click", () => { STATE.draftedTypes = []; saveState(); onChange(); });
 }
 function openDraftSheet() {
