@@ -2,111 +2,78 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Pokemon Tournament Companion</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#0e0f13">
-  <meta name="description" content="Tournament-aware team builder for Pokemon Gold/Silver/Crystal, Ruby/Sapphire/Emerald, and FireRed/LeafGreen.">
+  <title>Pokémon Tournament Companion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161d31">
+  <meta name="description" content="Tournament companion for Pokémon Gold/Silver/Crystal, Ruby/Sapphire/Emerald and FireRed/LeafGreen runs.">
 
   <!-- iOS PWA -->
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Pkmn Tourney">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
 
   <link rel="manifest" href="manifest.json">
+  <link rel="preload" href="fonts/pixelify-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
-<body data-game-family="gsc">
+<body data-game-family="frlg">
   <header class="app-header">
-    <h1>Pokemon Tournament Companion</h1>
-    <div class="clock-bar" id="clockBar"></div>
+    <button class="game-chip" id="gameChip" aria-label="Game and settings">
+      <span class="dot"></span><span id="gameChipLabel">—</span><span class="cap" id="gameChipCap"></span>
+    </button>
+    <button class="hpclock" id="hpClock" aria-label="Tournament clock"></button>
+    <button class="icon-btn" id="searchBtn" aria-label="Search everything">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    </button>
   </header>
-
-  <section class="top-controls">
-    <div>
-      <label for="gameSelect">Game</label>
-      <select id="gameSelect" aria-label="Select game">
-        <optgroup label="Gold / Silver / Crystal (1999)">
-          <option value="gold">Gold</option>
-          <option value="silver">Silver</option>
-          <option value="crystal" selected>Crystal</option>
-        </optgroup>
-        <optgroup label="Ruby / Sapphire / Emerald (2002)">
-          <option value="ruby">Ruby</option>
-          <option value="sapphire">Sapphire</option>
-          <option value="emerald">Emerald</option>
-        </optgroup>
-        <optgroup label="FireRed / LeafGreen (2004)">
-          <option value="firered">FireRed</option>
-          <option value="leafgreen">LeafGreen</option>
-        </optgroup>
-      </select>
-    </div>
-    <div>
-      <label for="levelCap">Level Cap</label>
-      <select id="levelCap" aria-label="Level cap">
-        <option value="55" selected>55</option>
-        <option value="60">60</option>
-      </select>
-    </div>
-  </section>
-
-  <nav class="nav-tabs" id="navTabs">
-    <button data-page="team"     class="active">Team</button>
-    <button data-page="runplan">Run Plan</button>
-    <button data-page="pokedex">Pokédex</button>
-    <button data-page="maps">Maps</button>
-    <div class="nav-group">
-      <button class="nav-group-trigger" data-group="reference">Reference ▾</button>
-      <div class="nav-group-menu" data-group-menu="reference" hidden>
-        <button data-page="moves">Moves</button>
-        <button data-page="items">Items</button>
-        <button data-page="tms">TMs/HMs</button>
-      </div>
-    </div>
-    <div class="nav-group">
-      <button class="nav-group-trigger" data-group="strategy">Strategy ▾</button>
-      <div class="nav-group-menu" data-group-menu="strategy" hidden>
-        <button data-page="ivcalc">IV/DV Calc</button>
-        <button data-page="dmgcalc">Damage Calc</button>
-        <button data-page="weakness">Weakness</button>
-        <button data-page="typechart">Type Chart</button>
-        <button data-page="evtrain">EV Training</button>
-      </div>
-    </div>
-    <button data-page="trainers">Trainers</button>
-    <button data-page="candies">Rare Candies</button>
-    <button data-page="trades">Trades</button>
-    <button data-page="rules">Rules</button>
-  </nav>
 
   <main id="content" role="main">
     <div class="status">Loading data…</div>
   </main>
 
-  <div id="toast" class="toast" aria-live="polite"></div>
+  <nav class="tabbar" id="tabbar" aria-label="Main">
+    <button data-tab="home" aria-label="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 3.5 21 11"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg>
+      Home
+    </button>
+    <button data-tab="team" aria-label="Team">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h5.5M15 12h5.5"/><circle cx="12" cy="12" r="3"/></svg>
+      Team
+    </button>
+    <button data-tab="runplan" aria-label="Run plan">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 21V4"/><path d="M5 4h11l-2 3.5 2 3.5H5"/></svg>
+      Run
+    </button>
+    <button data-tab="pokedex" aria-label="Pokédex">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="9" cy="8" r="2"/><path d="M8 14h8M8 17.5h5"/></svg>
+      Dex
+    </button>
+    <button data-tab="more" aria-label="More tools">
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
+      More
+    </button>
+  </nav>
 
-  <!-- Fullscreen region-map viewer (pinch-zoomable) -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="sheetRoot"></div>
+
   <div id="mapFullscreen" class="map-fullscreen" hidden>
-    <button class="btn btn-icon" id="mapFullscreenClose" aria-label="Close map">×</button>
-    <img id="mapFullscreenImg" alt="Region map">
+    <button class="close" id="mapFullscreenClose" aria-label="Close image">×</button>
+    <img id="mapFullscreenImg" alt="">
   </div>
 
-  <!-- Move picker modal (slides up from bottom) -->
-  <div id="movePickerOverlay" class="modal-overlay" hidden>
-    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="movePickerTitle">
-      <div class="modal-header">
-        <h3 id="movePickerTitle">Pick a move</h3>
-        <button class="btn btn-icon btn-ghost" id="movePickerClose" aria-label="Close">×</button>
-      </div>
-      <input type="search" id="movePickerSearch" placeholder="Search moves…" autocomplete="off">
-      <div id="movePickerBody" class="modal-body"></div>
-      <div class="modal-footer">
-        <button class="btn btn-ghost" id="movePickerClear">Clear this slot (use auto)</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="app.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/shell.js"></script>
+  <script src="js/home.js"></script>
+  <script src="js/team.js"></script>
+  <script src="js/run.js"></script>
+  <script src="js/dex.js"></script>
+  <script src="js/maps.js"></script>
+  <script src="js/reference.js"></script>
+  <script src="js/tools.js"></script>
+  <script src="js/results.js"></script>
 </body>
 </html>
