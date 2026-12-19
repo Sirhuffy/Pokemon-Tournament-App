@@ -20,6 +20,7 @@ const ICON = {
   disc:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/></svg>`,
   rules:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>`,
   trophy:  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5A3.5 3.5 0 0 1 16.5 11M12 14v4M8 21h8M9.5 18h5"/></svg>`,
+  dice:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg>`,
   gear:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke-linecap="round"/></svg>`,
   search:  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
   flag:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 21V4"/><path d="M5 4h11l-2 3.5 2 3.5H5"/></svg>`,
@@ -45,13 +46,14 @@ const PAGES = {
   tms:       { tab: "more",    title: "TMs & HMs",       icon: "disc",    render: () => renderTMsPage() },
   rules:     { tab: "more",    title: "Rules",           icon: "rules",   render: () => renderRulesPage() },
   results:   { tab: "more",    title: "Results",         icon: "trophy",  render: () => renderResultsPage() },
+  randomizer:{ tab: "more",    title: "Type randomizer", icon: "dice",    render: () => renderRandomizerPage() },
 };
 
 const MORE_GROUPS = [
   { label: "On the route", pages: ["maps", "candies", "trades", "trainers"] },
   { label: "Battle prep",  pages: ["dmgcalc", "weakness", "typechart", "ivcalc", "evtrain"] },
   { label: "Look up",      pages: ["moves", "items", "tms"] },
-  { label: "Tournament",   pages: ["rules", "results"] },
+  { label: "Tournament",   pages: ["randomizer", "results", "rules"] },
 ];
 
 function openPage(page) {
