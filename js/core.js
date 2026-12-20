@@ -27,13 +27,14 @@ const STATE = {
 const DATA = {
   pokemon: [], moves: [], learnsets: [], encounters: [], natures: [],
   items: [], machines: null, evYields: [], candies: null, trades: null,
-  availability: null, eggMoves: [], trainers: [],
+  availability: null, eggMoves: [], trainers: [], tutors: null,
 };
 
 // O(1) lookups
 const IDX = {
   pokemonByName: {}, movesByName: {}, movesByNorm: {}, learnsetsByName: {},
   encountersByName: {}, itemsByName: {}, tmsByPokemon: {}, evByPokemon: {}, eggByPokemon: {},
+  tutorByPokemon: {}, tutorInfo: {}, // tutorInfo[versionGroup][move] = { location, cost, notes, postgame, once }
 };
 
 // Gen 2/3 type chart (no Fairy)
@@ -64,11 +65,11 @@ window.addEventListener("DOMContentLoaded", initApp);
 async function initApp() {
   try {
     const files = ["tournament-rules", "pokemon-core", "moves", "learnsets", "encounters", "natures", "items",
-      "machines", "ev-yields", "rare-candies", "in-game-trades", "pokedex-availability", "egg-moves", "trainers"];
+      "machines", "ev-yields", "rare-candies", "in-game-trades", "pokedex-availability", "egg-moves", "trainers", "tutor-moves"];
     const required = new Set(["tournament-rules", "pokemon-core", "moves", "learnsets"]);
     const res = await Promise.all(files.map(f => fetchJSON(`data/${f}.json`, required.has(f))));
     const [rulesRes, pokemonRes, movesRes, learnsetsRes, encountersRes, naturesRes, itemsRes,
-      machinesRes, evRes, candiesRes, tradesRes, availRes, eggRes, trainersRes] = res;
+      machinesRes, evRes, candiesRes, tradesRes, availRes, eggRes, trainersRes, tutorRes] = res;
 
     STATE.rules       = rulesRes;
     DATA.pokemon      = pokemonRes || [];
@@ -85,6 +86,7 @@ async function initApp() {
     DATA.trades       = (tradesRes && tradesRes.perGame) ? tradesRes : null;
     DATA.availability = (availRes && availRes.perGame) ? availRes : null;
     DATA.eggMoves     = Array.isArray(eggRes) ? eggRes : [];
+    DATA.tutors       = (tutorRes && tutorRes.tutors) ? tutorRes : null;
     DATA.trainers     = (trainersRes && Array.isArray(trainersRes.trainers)) ? trainersRes.trainers : [];
 
     DATA.pokemon.forEach(p    => IDX.pokemonByName[p.name] = p);
@@ -102,6 +104,14 @@ async function initApp() {
     }
     DATA.evYields.forEach(e => IDX.evByPokemon[e.pokemon] = e.yield);
     DATA.eggMoves.forEach(e => IDX.eggByPokemon[e.pokemon] = e.eggMoves);
+    if (DATA.tutors) {
+      DATA.tutors.pokemon.forEach(e => IDX.tutorByPokemon[e.pokemon] = e.tutorMoves);
+      // Emerald lists some moves at two tutors (Hoenn + Battle Frontier); keep both, Hoenn first
+      for (const [vg, rows] of Object.entries(DATA.tutors.tutors)) {
+        IDX.tutorInfo[vg] = {};
+        rows.forEach(r => (IDX.tutorInfo[vg][r.move] = IDX.tutorInfo[vg][r.move] || []).push(r));
+      }
+    }
 
     loadSavedState();
     maybeImportSharedTeam();
@@ -391,35 +401,66 @@ function getActiveMoves(pokemonName) {
 // Every move a Pokémon can have in the current game, grouped for the picker.
 function getAllAvailableMoves(pokemonName) {
   const cap = STATE.levelCap;
-  const seen = new Set();
-  const legal = [], overCap = [];
+  const vg = gameInfo().learnsetKey;
+  const seenLevel = new Set();
+  const legal = [], overCapAll = [];
   for (const m of getLearnset(pokemonName)) {
-    if (seen.has(m.move)) continue;
-    seen.add(m.move);
-    (m.level <= cap ? legal : overCap).push(m);
+    if (seenLevel.has(m.move)) continue;
+    seenLevel.add(m.move);
+    (m.level <= cap ? legal : overCapAll).push(m);
   }
   legal.sort((a, b) => a.level - b.level || a.move.localeCompare(b.move));
-  overCap.sort((a, b) => a.level - b.level);
+  // `taken` = moves already offered by an earlier (easier) source
+  const taken = new Set(legal.map(m => m.move));
 
   let tms = [];
   if (DATA.machines) {
-    const vg = gameInfo().learnsetKey;
     const compat = IDX.tmsByPokemon[pokemonName];
     if (compat && compat[vg]) {
       const tmIndex = {};
       (DATA.machines.perGame[vg] || []).forEach(t => { tmIndex[t.move] = t.tm; });
-      tms = compat[vg].filter(n => !seen.has(n)).map(n => ({ move: n, tm: tmIndex[n] || null }))
+      tms = compat[vg].filter(n => !taken.has(n)).map(n => ({ move: n, tm: tmIndex[n] || null }))
         .sort((a, b) => a.move.localeCompare(b.move));
-      tms.forEach(t => seen.add(t.move));
+      tms.forEach(t => taken.add(t.move));
     }
   }
+  const tutors = getTutorMoves(pokemonName).filter(t => !taken.has(t.move));
+  tutors.forEach(t => taken.add(t.move));
+
   let eggs = [];
   const eggCompat = IDX.eggByPokemon[pokemonName];
   if (eggCompat) {
-    eggs = (eggCompat[gameInfo().learnsetKey] || []).filter(n => !seen.has(n)).map(n => ({ move: n, eggOnly: true }));
-    eggs.forEach(e => seen.add(e.move));
+    eggs = (eggCompat[vg] || []).filter(n => !taken.has(n)).map(n => ({ move: n, eggOnly: true }));
+    eggs.forEach(e => taken.add(e.move));
   }
-  return { legal, overCap, tms, eggs };
+  // Above-cap level-up moves, minus any a TM, tutor or egg can already teach
+  const overCap = overCapAll.filter(m => !taken.has(m.move)).sort((a, b) => a.level - b.level);
+  return { legal, overCap, tms, tutors, eggs };
+}
+
+// Move tutor moves this Pokémon can learn in the current game, with where to find the tutor
+function getTutorMoves(pokemonName) {
+  const vg = gameInfo().learnsetKey;
+  const list = IDX.tutorByPokemon[pokemonName]?.[vg] || [];
+  return list.map(move => ({ move, tutors: IDX.tutorInfo[vg]?.[move] || [] }))
+    .sort((a, b) => a.move.localeCompare(b.move));
+}
+function isTmMove(pokemonName, move) {
+  return (IDX.tmsByPokemon[pokemonName]?.[gameInfo().learnsetKey] || []).includes(move);
+}
+function isTutorMove(pokemonName, move) {
+  return (IDX.tutorByPokemon[pokemonName]?.[gameInfo().learnsetKey] || []).includes(move);
+}
+// "Seven Island · post-game" / "Battle Frontier · 48 BP · post-game"
+function tutorWhere(t) {
+  return [t.location, t.cost, t.postgame ? "post-game" : ""].filter(Boolean).join(" · ");
+}
+function tutorNoteForGame() {
+  const fam = gameInfo().family;
+  if (STATE.currentGame === "crystal") return "Bill's dad at the Goldenrod Game Corner teaches these on Wednesdays and Saturdays after the Hall of Fame, for 4,000 coins each.";
+  if (fam === "frlg") return "Each tutor teaches its move only once per save file, so choose carefully.";
+  if (STATE.currentGame === "emerald") return "Hoenn tutors teach their move only once. Battle Frontier tutors cost Battle Points, can teach again, and open after the Hall of Fame.";
+  return "";
 }
 
 function setCustomMove(pokemonName, slotIdx, moveName) {

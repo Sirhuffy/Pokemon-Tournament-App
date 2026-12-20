@@ -80,8 +80,9 @@ function renderMonCard(p) {
     if (!s) return `<button class="move-btn empty" data-pokemon="${escapeHtml(p.name)}" data-slot="${i}">+ Pick a move</button>`;
     const md = getMoveData(s.move);
     const st = moveStatus(s.move);
-    const isEgg = eggs.includes(s.move) && s.level == null;
-    const flag = st === "banned" ? "flag-bad" : st === "warn" ? "flag-warn" : isEgg ? "flag-egg" : "";
+    const isTutor = s.level == null && isTutorMove(p.name, s.move) && !isTmMove(p.name, s.move);
+    const isEgg = !isTutor && eggs.includes(s.move) && s.level == null;
+    const flag = st === "banned" ? "flag-bad" : st === "warn" ? "flag-warn" : isTutor ? "flag-tutor" : isEgg ? "flag-egg" : "";
     const meta = md ? `${md.type}${md.power ? ` · ${md.power}` : ""}${s.level != null ? ` · Lv ${s.level}` : ""}` : "";
     return `<button class="move-btn ${flag} ${s.custom ? "custom" : ""}" style="--mt:var(--t-${md?.type || "x"})" data-pokemon="${escapeHtml(p.name)}" data-slot="${i}">
       <span class="mn">${escapeHtml(s.move)}</span><span class="mm">${escapeHtml(meta)}</span></button>`;
@@ -286,6 +287,8 @@ function drawMovePicker(root, pokemon, slot, query) {
   let html = "";
   html += group(`Level-up, by Lv ${STATE.levelCap}`, "", all.legal.filter(m => match(m.move)).map(m => row(m.move, `<span class="badge">Lv ${m.level}</span>`)));
   html += group("TMs & HMs", "", all.tms.filter(t => match(t.move)).map(t => row(t.move, t.tm ? `<span class="badge">${escapeHtml(t.tm)}</span>` : "")));
+  html += group("Move tutors", tutorNoteForGame(), (all.tutors || []).filter(t => match(t.move)).map(t =>
+    row(t.move, t.tutors.map(tu => `<span class="badge acc">${escapeHtml(tutorWhere(tu))}</span>`).join(" "))));
   html += group("Egg moves", "Breeding only. An egg costs roughly 30 minutes of the clock.", (all.eggs || []).filter(e => match(e.move)).map(e => row(e.move, `<span class="badge warn">egg</span>`)));
   html += group("Above the level cap", "", all.overCap.filter(m => match(m.move)).map(m => row(m.move, `<span class="badge">Lv ${m.level}</span>`)));
   const body = $("#mpBody", root);

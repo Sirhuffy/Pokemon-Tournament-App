@@ -135,7 +135,7 @@ function refreshMoveDropdown() {
   const dmgOnly = (list) => list.map(m => m.move || m).filter(n => getMoveData(n)?.power);
   const groups = [
     ["Current moves", STATE.team.includes(s.attacker) ? dmgOnly(active) : []],
-    ["Level-up", dmgOnly(all.legal)], ["TMs & HMs", dmgOnly(all.tms)], ["Egg moves", dmgOnly(all.eggs || [])], ["Above cap", dmgOnly(all.overCap)],
+    ["Level-up", dmgOnly(all.legal)], ["TMs & HMs", dmgOnly(all.tms)], ["Move tutors", dmgOnly(all.tutors || [])], ["Egg moves", dmgOnly(all.eggs || [])], ["Above cap", dmgOnly(all.overCap)],
   ].filter(g => g[1].length);
   sel.innerHTML = `<option value="">Pick a move</option>` + groups.map(([l, items]) =>
     `<optgroup label="${l}">${items.map(n => { const md = getMoveData(n); return `<option value="${escapeHtml(n)}">${escapeHtml(n)} — ${md.type} ${md.power}</option>`; }).join("")}</optgroup>`).join("");

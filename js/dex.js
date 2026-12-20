@@ -138,6 +138,7 @@ function renderPokemonDetail() {
   const tmIdx = {}; (DATA.machines?.perGame?.[vg] || []).forEach(t => { tmIdx[t.move] = t.tm; });
   const tms = (IDX.tmsByPokemon[name]?.[vg] || []).slice().sort((a, b) => (tmIdx[a] || "ZZ").localeCompare(tmIdx[b] || "ZZ"));
   const eggs = (IDX.eggByPokemon[name]?.[vg] || []).slice().sort();
+  const tutorMoves = getTutorMoves(name);
 
   const html = `
     ${backButton(PAGES[detailState.backPage]?.title || "Back")}
@@ -180,6 +181,9 @@ function renderPokemonDetail() {
 
     ${tms.length ? `<details class="list" style="margin-top:12px"><summary class="item"><div class="item-main"><div class="item-title">TMs &amp; HMs it can learn</div><div class="item-sub">${tms.length} machines</div></div><span class="chev">›</span></summary>
       ${tms.map(m => moveItem(m, tmIdx[m] ? `<span class="badge">${escapeHtml(tmIdx[m])}</span>` : "")).join("")}</details>` : ""}
+    ${tutorMoves.length ? `<details class="list" style="margin-top:12px"><summary class="item"><div class="item-main"><div class="item-title">Move tutor moves</div><div class="item-sub">${tutorMoves.length} in ${escapeHtml(gameInfo().label)}</div></div><span class="chev">›</span></summary>
+      <p class="note" style="padding:0 12px">${escapeHtml(tutorNoteForGame())}</p>
+      ${tutorMoves.map(t => moveItem(t.move, t.tutors.map(tu => `<span class="badge acc">${escapeHtml(tutorWhere(tu))}</span>`).join(" "))).join("")}</details>` : ""}
     ${eggs.length ? `<details class="list" style="margin-top:12px"><summary class="item"><div class="item-main"><div class="item-title">Egg moves</div><div class="item-sub">${eggs.length} · breeding only</div></div><span class="chev">›</span></summary>
       ${eggs.map(m => moveItem(m, `<span class="badge warn">egg</span>`)).join("")}</details>` : ""}
     ${overCap.length ? `<details class="list" style="margin-top:12px"><summary class="item"><div class="item-main"><div class="item-title">Above the level cap</div><div class="item-sub">${overCap.length} moves</div></div><span class="chev">›</span></summary>

@@ -28,7 +28,7 @@ function updateMoveResults() {
   res = res.slice(0, 120);
   $("#moveResults").innerHTML = !total ? `<div class="empty"><div class="big">No moves match</div></div>` :
     `<div class="list">${res.map(m => `<div class="item"><div class="item-main">
-      <div class="item-title">${escapeHtml(m.name)} ${moveStatusBadge(moveStatus(m.name))}</div>
+      <div class="item-title">${escapeHtml(m.name)} ${moveStatusBadge(moveStatus(m.name))} ${IDX.tutorInfo[gameInfo().learnsetKey]?.[m.name] ? `<span class="badge acc">tutor</span>` : ""}</div>
       <div class="item-sub">${typePill(m.type, true)} ${escapeHtml(moveLine(m))}${m.pp ? ` · ${m.pp} PP` : ""}</div>
       ${m.effect ? `<div class="item-body">${escapeHtml(m.effect)}</div>` : ""}</div></div>`).join("")}</div>
     ${total > res.length ? `<p class="status">Showing 120 of ${total}. Search to narrow it down.</p>` : ""}`;
@@ -72,30 +72,59 @@ function updateItemsList() {
 }
 
 // ============================ TMs / HMs ============================
-const tmsFilter = { query: "" };
+const tmsFilter = { query: "", view: "tms" };
 function renderTMsPage() {
-  if (!DATA.machines) { setContent(pageHead("TMs & HMs") + `<div class="empty"><div class="big">No TM data</div></div>`); return; }
-  const list = (DATA.machines.perGame[gameInfo().learnsetKey] || []).slice().sort((a, b) => {
+  const vg = gameInfo().learnsetKey;
+  const tms = (DATA.machines?.perGame?.[vg] || []).slice().sort((a, b) => {
     const hm = s => (s.tm || "").startsWith("HM") ? 1 : 0, n = s => parseInt((s.tm || "").slice(2), 10) || 0;
     return hm(a) - hm(b) || n(a) - n(b);
   });
+  const tutors = DATA.tutors?.tutors?.[vg] || [];
+  const view = tmsFilter.view;
   setContent(`
-    ${pageHead("TMs & HMs", `${escapeHtml(gameInfo().label)} · ${list.length} machines`)}
-    <div class="search-wrap">${ICON.search}<input type="search" id="tmSearch" placeholder="Number or move, e.g. 24 or Thunderbolt" value="${escapeHtml(tmsFilter.query)}" autocomplete="off"></div>
+    ${pageHead("TMs & tutors", `${escapeHtml(gameInfo().label)} · ${tms.length} machines · ${tutors.length} tutor moves`)}
+    <div class="seg" id="tmView">
+      <button data-view="tms" class="${view === "tms" ? "on" : ""}">TMs &amp; HMs</button>
+      <button data-view="tutors" class="${view === "tutors" ? "on" : ""}">Move tutors</button>
+    </div>
+    <div class="search-wrap" style="margin-top:10px">${ICON.search}<input type="search" id="tmSearch" placeholder="${view === "tms" ? "Number or move, e.g. 24 or Thunderbolt" : "Move or place, e.g. Swords Dance"}" value="${escapeHtml(tmsFilter.query)}" autocomplete="off"></div>
+    ${view === "tutors" && tutorNoteForGame() ? `<p class="note">${escapeHtml(tutorNoteForGame())}</p>` : ""}
     <div id="tmResults" style="margin-top:12px"></div>`);
+
+  const teamUsers = (move, idx) => STATE.team.filter(n => (idx[n]?.[vg] || []).includes(move));
+  const usersLine = (users) => users.length ? `<div class="item-sub">Your team: ${users.map(n => escapeHtml(displayName(n))).join(", ")}</div>` : "";
   const draw = () => {
     const q = tmsFilter.query.trim().toLowerCase();
-    const res = q ? list.filter(t => t.tm.toLowerCase().includes(q) || t.move.toLowerCase().includes(q)) : list;
-    $("#tmResults").innerHTML = !res.length ? `<div class="empty"><div class="big">No machines match</div></div>` :
+    const out = $("#tmResults");
+    if (view === "tms") {
+      const res = q ? tms.filter(t => t.tm.toLowerCase().includes(q) || t.move.toLowerCase().includes(q)) : tms;
+      out.innerHTML = !res.length ? `<div class="empty"><div class="big">No machines match</div></div>` :
+        `<div class="list">${res.map(t => {
+          const md = getMoveData(t.move);
+          return `<div class="item"><span class="num" style="min-width:44px; color:var(--accent)">${escapeHtml(t.tm)}</span><div class="item-main">
+            <div class="item-title">${escapeHtml(t.move)} ${moveStatusBadge(moveStatus(t.move))}</div>
+            <div class="item-sub">${md ? typePill(md.type, true) : ""} ${escapeHtml(moveLine(md))}</div>
+            ${usersLine(teamUsers(t.move, IDX.tmsByPokemon))}</div></div>`;
+        }).join("")}</div>`;
+      return;
+    }
+    if (!tutors.length) {
+      out.innerHTML = `<div class="empty"><div class="big">No move tutors in ${escapeHtml(gameInfo().label)}</div>
+        ${gameInfo().family === "gsc" ? "Crystal is the only Gen 2 game with tutors." : "Emerald, FireRed and LeafGreen have tutors; Ruby and Sapphire don't."}</div>`;
+      return;
+    }
+    const res = q ? tutors.filter(t => t.move.toLowerCase().includes(q) || t.location.toLowerCase().includes(q)) : tutors;
+    out.innerHTML = !res.length ? `<div class="empty"><div class="big">No tutors match</div></div>` :
       `<div class="list">${res.map(t => {
         const md = getMoveData(t.move);
-        const users = STATE.team.filter(n => (IDX.tmsByPokemon[n]?.[gameInfo().learnsetKey] || []).includes(t.move));
-        return `<div class="item"><span class="num" style="min-width:44px; color:var(--accent)">${escapeHtml(t.tm)}</span><div class="item-main">
+        return `<div class="item"><div class="item-main">
           <div class="item-title">${escapeHtml(t.move)} ${moveStatusBadge(moveStatus(t.move))}</div>
           <div class="item-sub">${md ? typePill(md.type, true) : ""} ${escapeHtml(moveLine(md))}</div>
-          ${users.length ? `<div class="item-sub">Your team: ${users.map(n => escapeHtml(displayName(n))).join(", ")}</div>` : ""}</div></div>`;
+          <div class="item-sub"><span class="badge acc">${escapeHtml(tutorWhere(t))}</span>${t.once ? ` <span class="badge">once</span>` : ""}${t.notes ? ` ${escapeHtml(t.notes)}` : ""}</div>
+          ${usersLine(teamUsers(t.move, IDX.tutorByPokemon))}</div></div>`;
       }).join("")}</div>`;
   };
+  $$("#tmView [data-view]").forEach(b => b.addEventListener("click", () => { tmsFilter.view = b.dataset.view; tmsFilter.query = ""; renderTMsPage(); }));
   $("#tmSearch").addEventListener("input", (e) => { tmsFilter.query = e.target.value; draw(); });
   draw();
 }

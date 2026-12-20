@@ -31,6 +31,7 @@ js/reference.js     Moves, items, TMs, trainers, candies, trades, rules
 js/tools.js         Damage calc, IV/DV calc, coverage, type chart, EV training
 js/results.js       Yearly results log
 data/*.json         game data (built by the Python scripts in tools/, kept locally)
+                    tutor-moves.json: move tutors per game (Crystal, FRLG, Emerald kept separate)
 icons/sprites/      Crystal, FRLG and Emerald sprites (via PokéAPI)
 fonts/              Pixelify Sans (letters) + Atkinson Hyperlegible and its Mono (body text and all digits), SIL Open Font License
 service-worker.js   offline cache

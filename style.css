@@ -347,6 +347,7 @@ select.fchip { width: auto; min-height: 34px; padding: 0 30px 0 12px; background
 .move-btn.flag-warn .mm::after { content: " · caution"; color: var(--warn); }
 .move-btn.flag-bad .mm::after { content: " · banned"; color: var(--bad); font-weight: 700; }
 .move-btn.flag-egg .mm::after { content: " · egg"; color: var(--warn); }
+.move-btn.flag-tutor .mm::after { content: " · tutor"; color: var(--accent); }
 .move-btn.custom .mn::after { content: "•"; color: var(--accent); margin-left: 4px; }
 .mon-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
 

@@ -1,7 +1,7 @@
 /* Pokémon Tournament Companion — service worker
    Bump CACHE_VERSION after any code or data change so installed copies refresh. */
 
-const CACHE_VERSION = "ptc-v15";
+const CACHE_VERSION = "ptc-v16";
 const CORE_ASSETS = [
   "./", "./index.html", "./style.css", "./manifest.json",
   "./js/core.js", "./js/shell.js", "./js/home.js", "./js/team.js", "./js/run.js",
@@ -13,7 +13,7 @@ const CORE_ASSETS = [
   "./data/tournament-rules.json", "./data/pokemon-core.json", "./data/moves.json", "./data/learnsets.json",
   "./data/encounters.json", "./data/natures.json", "./data/items.json", "./data/machines.json",
   "./data/ev-yields.json", "./data/rare-candies.json", "./data/in-game-trades.json",
-  "./data/pokedex-availability.json", "./data/egg-moves.json", "./data/trainers.json",
+  "./data/pokedex-availability.json", "./data/egg-moves.json", "./data/trainers.json", "./data/tutor-moves.json",
 ];
 
 // Every bundled sprite, so the app works fully offline on tournament day.
