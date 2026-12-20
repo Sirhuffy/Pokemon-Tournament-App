@@ -1,7 +1,7 @@
 /* Pokémon Tournament Companion — service worker
    Bump CACHE_VERSION after any code or data change so installed copies refresh. */
 
-const CACHE_VERSION = "ptc-v14";
+const CACHE_VERSION = "ptc-v15";
 const CORE_ASSETS = [
   "./", "./index.html", "./style.css", "./manifest.json",
   "./js/core.js", "./js/shell.js", "./js/home.js", "./js/team.js", "./js/run.js",
